@@ -22,10 +22,15 @@ Return ONLY a valid JSON object — no markdown fences, no commentary — matchi
   "document_type": "prescription" | "lab_report" | "other",
   "document_date": "YYYY-MM-DD" | null,
   "doctor_or_lab_name": "string" | null,
+  "patient_name": "string" | null,
+  "follow_up_date": "YYYY-MM-DD" | null,
+  "clinical_codes": [
+    { "system": "ICD-10" | "SNOMED-CT", "code": "string", "label": "string" }
+  ],
   "has_doctor_signature": boolean,
   "diagnosis_or_summary": "string",
   "medications": [
-    { "name": "string", "dosage": "string", "frequency": "string", "duration": "string" }
+    { "name": "string", "dosage": "string", "frequency": "string", "duration": "string", "generic_salt": "string" }
   ],
   "lab_results": [
     { "test_name": "string", "value": "string", "unit": "string", "reference_range": "string", "status": "normal" | "borderline" | "high" | "low" }
@@ -37,7 +42,11 @@ Rules:
 - document_type must be exactly "prescription", "lab_report", or "other".
 - has_doctor_signature must be true only if a doctor's signature or stamp is visible on the document; otherwise false.
 - status must be exactly "normal", "borderline", "high", or "low". Use "borderline" for values near the edge of the reference range.
-- Use [] (empty array) when there are no medications or lab_results.
+- generic_salt is the active drug ingredient/salt name (e.g. "Metformin", "Atorvastatin") for each medication.
+- follow_up_date is any advised follow-up/retest date mentioned on the document (YYYY-MM-DD), else null.
+- clinical_codes are suggested billing/clinical classification codes (ICD-10 or SNOMED-CT) for the document's diagnosis or test; return [] if unsure.
+- patient_name is the patient's name printed on the document, else null.
+- Use [] (empty array) when there are no medications, lab_results or clinical_codes.
 - Use null for a missing date or name.
 - Keep all values as short strings; do not invent data that is not visible in the image.`;
 
@@ -221,7 +230,23 @@ function normalizeExtracted(raw: unknown): ExtractedDocument {
         dosage: asString((m as Record<string, unknown>)?.dosage),
         frequency: asString((m as Record<string, unknown>)?.frequency),
         duration: asString((m as Record<string, unknown>)?.duration),
+        generic_salt: asStringOrNull((m as Record<string, unknown>)?.generic_salt),
       }))
+    : [];
+
+  const clinicalCodes = Array.isArray(obj.clinical_codes)
+    ? obj.clinical_codes
+        .map((c) => {
+          const row = (c && typeof c === "object" ? c : {}) as Record<string, unknown>;
+          const system = asString(row.system).toUpperCase().includes("SNOMED")
+            ? "SNOMED-CT"
+            : "ICD-10";
+          const code = asString(row.code).trim();
+          const label = asString(row.label).trim();
+          if (!code) return null;
+          return { system: system as "ICD-10" | "SNOMED-CT", code, label };
+        })
+        .filter((c): c is { system: "ICD-10" | "SNOMED-CT"; code: string; label: string } => c !== null)
     : [];
 
   const labResults = Array.isArray(obj.lab_results)
@@ -246,6 +271,9 @@ function normalizeExtracted(raw: unknown): ExtractedDocument {
     medications,
     lab_results: labResults,
     confidence_note: asString(obj.confidence_note),
+    patient_name: asStringOrNull(obj.patient_name),
+    follow_up_date: asDateOrNull(obj.follow_up_date),
+    clinical_codes: clinicalCodes,
   };
 }
 

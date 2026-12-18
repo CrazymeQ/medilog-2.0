@@ -61,6 +61,8 @@ interface UploadBody {
   b2ObjectKey?: unknown;
   fileMimeType?: unknown;
   memberId?: unknown;
+  clinicalCodes?: unknown;
+  followUpDate?: unknown;
   medications?: unknown;
   labResults?: unknown;
 }
@@ -99,6 +101,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       dosage: str(m.dosage),
       frequency: str(m.frequency),
       duration: str(m.duration),
+      genericSalt: str(m.genericSalt) ?? str(m.generic_salt),
       verificationStatus: "unverified",
     }))
     .filter((m) => m.name);
@@ -143,6 +146,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       source: "upload",
       userId,
       memberId: member?.id ?? null,
+      clinicalCodes: Array.isArray(body.clinicalCodes) ? body.clinicalCodes : null,
+      followUpDate: str(body.followUpDate),
       b2ObjectKey: str(body.b2ObjectKey),
       fileMimeType: str(body.fileMimeType),
       verificationStatus,

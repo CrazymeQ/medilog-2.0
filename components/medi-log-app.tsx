@@ -39,6 +39,13 @@ import {
 } from "@/lib/atlas";
 import { compressImage } from "@/lib/image";
 import { computeVerificationStatus } from "@/lib/verification";
+import {
+  evaluateLabStatus,
+  findDuplicateMedications,
+  getLabBadgeClasses,
+  getUpcomingRetests,
+} from "@/lib/clinical-utils";
+import { exportToExcel, exportToStructuredJson } from "@/lib/export-utils";
 import type {
   Document,
   DocumentType,
@@ -54,6 +61,7 @@ import ShareModal from "./share-modal";
 import ManualMedModal from "./manual-med-modal";
 import LabTrendChart from "./lab-trend-chart";
 import VerificationBadge from "./verification-badge";
+import { AskVaultBar } from "./ask-vault-bar";
 
 type ViewId = "atlas" | "review" | "today" | "vitals" | "privacy";
 
@@ -335,6 +343,44 @@ export default function MediLogApp() {
     return Array.from(new Set(names.filter(Boolean)));
   }, [memberDocuments]);
 
+  const activeMember = useMemo(
+    () => members.find((m) => m.id === activeMemberId) ?? null,
+    [members, activeMemberId],
+  );
+
+  const activeMemberName = activeMember?.name ?? patientName;
+
+  // Flat medication list for the active profile (documents + manual logs).
+  const memberMedications = useMemo(() => {
+    const fromDocs = memberDocuments.flatMap((d) => d.medications);
+    return [...fromDocs, ...memberManualMeds];
+  }, [memberDocuments, memberManualMeds]);
+
+  const memberLabResults = useMemo(
+    () => memberDocuments.flatMap((d) => d.labResults),
+    [memberDocuments],
+  );
+
+  const duplicateMedWarnings = useMemo(
+    () =>
+      findDuplicateMedications(
+        memberMedications.map((m) => ({ name: m.name, genericSalt: m.genericSalt ?? null })),
+      ),
+    [memberMedications],
+  );
+
+  const upcomingRetests = useMemo(
+    () =>
+      getUpcomingRetests(
+        memberDocuments.map((d) => ({
+          id: d.id,
+          title: d.title ?? undefined,
+          followUpDate: d.followUpDate ?? null,
+        })),
+      ),
+    [memberDocuments],
+  );
+
   async function handleLoadDemo() {
     setLoading(true);
     setLoadError(null);
@@ -405,11 +451,16 @@ export default function MediLogApp() {
             hasDoctorSignature: edited.has_doctor_signature,
             fileMimeType: uploadImage?.mimeType ?? null,
             ...(activeMemberId ? { memberId: activeMemberId } : {}),
+            ...(edited.clinical_codes && edited.clinical_codes.length
+              ? { clinicalCodes: edited.clinical_codes }
+              : {}),
+            ...(edited.follow_up_date ? { followUpDate: edited.follow_up_date } : {}),
             medications: edited.medications.map((m) => ({
               name: m.name,
               dosage: m.dosage,
               frequency: m.frequency,
               duration: m.duration,
+              ...(m.generic_salt ? { genericSalt: m.generic_salt } : {}),
             })),
             labResults: edited.lab_results.map((l) => ({
               testName: l.test_name,
@@ -994,6 +1045,14 @@ export default function MediLogApp() {
               {/* ===================== VIEW: ATLAS ===================== */}
               {view === "atlas" && (
                 <section className="flex-1 flex flex-col justify-between fade-in">
+                  <div className="px-4 lg:px-5 pt-4 max-w-[1460px] w-full mx-auto">
+                    <AskVaultBar
+                      memberName={activeMemberName}
+                      documents={memberDocuments}
+                      medications={memberMedications}
+                      labResults={memberLabResults}
+                    />
+                  </div>
                   <div className="p-4 lg:p-5 max-w-[1460px] w-full mx-auto flex-1 grid lg:grid-cols-12 gap-5 items-stretch">
                     <div className="lg:col-span-6 bg-white rounded-3xl border border-[#E2E8F0] card-shadow p-3.5 flex flex-col">
                       <Anatomy3D
@@ -1366,6 +1425,41 @@ export default function MediLogApp() {
               {/* ===================== VIEW: TODAY & MEDS ===================== */}
               {view === "today" && (
                 <section className="p-4 lg:p-8 max-w-[1100px] w-full mx-auto fade-in space-y-6">
+                  {duplicateMedWarnings.length > 0 && (
+                    <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5">
+                      <p className="text-sm font-semibold text-amber-900">
+                        ⚠️ Possible duplicate medicine salt detected
+                      </p>
+                      <ul className="mt-1.5 space-y-1 text-xs text-amber-800">
+                        {duplicateMedWarnings.map((w) => (
+                          <li key={w.salt}>
+                            <span className="font-semibold">{w.salt}</span>:{" "}
+                            {w.medications.join(", ")} — confirm with your doctor to avoid double dosing.
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {upcomingRetests.length > 0 && (
+                    <div className="bg-white rounded-3xl border border-[#E2E8F0] card-shadow px-5 py-4">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] mb-2.5">
+                        Upcoming Follow-ups &amp; Retests
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {upcomingRetests.map((r) => (
+                          <span
+                            key={r.id}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F0FDFA] border border-[#CCFBF1] text-[#0F766E] text-xs font-medium"
+                          >
+                            <span className="font-mono text-[11px]">{formatDate(r.date)}</span>
+                            <span className="text-[#475569]">{r.title}</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="grid sm:grid-cols-3 gap-4">
                     <div className="bg-white rounded-3xl border border-[#E2E8F0] card-shadow p-5 flex items-center gap-4">
                       <div className="w-16 h-16 shrink-0 rounded-2xl bg-[#F0FDFA] border border-[#CCFBF1] flex items-center justify-center">
@@ -1742,6 +1836,36 @@ export default function MediLogApp() {
                         >
                           Export FHIR / JSON Bundle
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            exportToExcel(
+                              activeMemberName,
+                              memberDocuments,
+                              memberMedications,
+                              memberLabResults,
+                            );
+                            pushToast("Excel workbook exported", "success");
+                          }}
+                          className="h-10 px-4 rounded-xl bg-[#F0FDFA] hover:bg-[#CCFBF1] border border-[#CCFBF1] text-xs font-semibold text-[#0F766E] transition"
+                        >
+                          Export Excel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            exportToStructuredJson(
+                              activeMemberName,
+                              memberDocuments,
+                              memberMedications,
+                              memberLabResults,
+                            );
+                            pushToast("Structured JSON exported", "success");
+                          }}
+                          className="h-10 px-4 rounded-xl bg-[#F8FAFC] hover:bg-slate-100 border border-[#E2E8F0] text-xs font-semibold text-[#0F172A] transition"
+                        >
+                          Export JSON
+                        </button>
                       </div>
                     </div>
 
@@ -1858,12 +1982,48 @@ export default function MediLogApp() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-5">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <VerificationBadge status={selectedReport.document.verificationStatus} />
                 <span className="text-[10px] font-semibold text-[#475569] bg-slate-100 px-2 py-0.5 rounded-full">
                   {ORGAN_META[selectedReport.organ].label}
                 </span>
+                {selectedReport.document.followUpDate && (
+                  <span className="text-[10px] font-semibold text-[#0F766E] bg-[#F0FDFA] border border-[#CCFBF1] px-2 py-0.5 rounded-full">
+                    Follow-up {formatDate(selectedReport.document.followUpDate)}
+                  </span>
+                )}
               </div>
+
+              {Array.isArray(selectedReport.document.clinicalCodes) &&
+                selectedReport.document.clinicalCodes.length > 0 && (
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#94A3B8] mb-1.5">
+                      Clinical Codes · AI-suggested
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(selectedReport.document.clinicalCodes as unknown[]).map((raw, i) => {
+                        const c = (raw && typeof raw === "object" ? raw : {}) as {
+                          system?: string;
+                          code?: string;
+                          label?: string;
+                        };
+                        if (!c.code) return null;
+                        return (
+                          <span
+                            key={`${c.code}-${i}`}
+                            title={c.label ?? ""}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-[#E2E8F0] text-[10px] font-mono text-[#475569]"
+                          >
+                            <span className="font-semibold text-[#0F766E]">
+                              {c.system ?? "ICD-10"}
+                            </span>
+                            <span>{c.code}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
               {selectedReport.document.imageUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -1894,46 +2054,56 @@ export default function MediLogApp() {
                   <p className="text-xs text-[#64748B]">No lab metrics for this record.</p>
                 ) : (
                   <div className="space-y-2.5">
-                    {selectedReport.metrics.map((m) => (
-                      <div
-                        key={m.id}
-                        className="p-3 rounded-xl border border-[#E2E8F0] bg-white space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#0F172A]">
-                            {m.name}
-                          </span>
-                          <span
-                            className={`font-mono text-xs font-bold ${
-                              m.status === "critical"
-                                ? "text-[#DC2626]"
-                                : m.status === "flagged"
-                                  ? "text-[#D97706]"
-                                  : "text-[#059669]"
-                            }`}
-                          >
-                            {m.val}{" "}
-                            <span className="font-normal text-[#64748B]">{m.unit}</span>
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-[10px] text-[#64748B] font-mono">
-                          <span>Ref: {m.range}</span>
-                          <span className="uppercase">{m.rawStatus ?? "normal"}</span>
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                      {selectedReport.metrics.map((m) => {
+                        const rangeNums =
+                          m.range.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+                        const severity =
+                          m.rawStatus && m.rawStatus !== "normal"
+                            ? m.rawStatus
+                            : evaluateLabStatus(
+                                m.val,
+                                rangeNums.length >= 2 ? rangeNums[0] : null,
+                                rangeNums.length >= 2 ? rangeNums[1] : rangeNums[0] ?? null,
+                              );
+                        return (
                           <div
-                            className={`h-full rounded-full ${
-                              m.status === "critical"
-                                ? "bg-[#DC2626]"
-                                : m.status === "flagged"
-                                  ? "bg-[#D97706]"
-                                  : "bg-[#059669]"
-                            }`}
-                            style={{ width: `${m.pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
+                            key={m.id}
+                            className="p-3 rounded-xl border border-[#E2E8F0] bg-white space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-[#0F172A]">
+                                {m.name}
+                              </span>
+                              <span className="font-mono text-xs font-bold text-[#0F172A]">
+                                {m.val}{" "}
+                                <span className="font-normal text-[#64748B]">{m.unit}</span>
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between text-[10px] text-[#64748B] font-mono">
+                              <span>Ref: {m.range}</span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${getLabBadgeClasses(severity)}`}
+                              >
+                                {severity}
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${
+                                  severity === "high" || severity === "low"
+                                    ? "bg-[#DC2626]"
+                                    : severity === "borderline"
+                                      ? "bg-[#D97706]"
+                                      : severity === "normal"
+                                        ? "bg-[#059669]"
+                                        : "bg-slate-300"
+                                }`}
+                                style={{ width: `${m.pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
                   </div>
                 )}
               </div>

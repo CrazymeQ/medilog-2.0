@@ -36,6 +36,8 @@ export interface Medication {
   notes?: string | null;
   verificationStatus?: string | null;
   memberId?: string | null;
+  genericSalt?: string | null;
+  pillsRemaining?: number | null;
 }
 
 export interface LabResult {
@@ -66,6 +68,8 @@ export interface Document {
   createdAt: string;
   userId?: string | null;
   memberId?: string | null;
+  clinicalCodes?: unknown[] | null;
+  followUpDate?: string | null;
   b2ObjectKey?: string | null;
   fileMimeType?: string | null;
   verificationStatus?: string | null;
@@ -79,6 +83,7 @@ export interface ExtractedMedication {
   dosage: string;
   frequency: string;
   duration: string;
+  generic_salt?: string | null;
 }
 
 export interface ExtractedLabResult {
@@ -98,6 +103,9 @@ export interface ExtractedDocument {
   medications: ExtractedMedication[];
   lab_results: ExtractedLabResult[];
   confidence_note: string;
+  patient_name?: string | null;
+  follow_up_date?: string | null;
+  clinical_codes?: { system: "ICD-10" | "SNOMED-CT"; code: string; label: string }[] | null;
 }
 
 // ---- Payload for saving a new record (data layer) ----
@@ -114,6 +122,8 @@ export interface NewRecord {
   source: Exclude<RecordSource, "seed">;
   userId?: string | null;
   memberId?: string | null;
+  clinicalCodes?: unknown[] | null;
+  followUpDate?: string | null;
   b2ObjectKey?: string | null;
   fileMimeType?: string | null;
   verificationStatus?: string | null;

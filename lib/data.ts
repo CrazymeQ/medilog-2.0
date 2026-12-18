@@ -58,6 +58,8 @@ function mapDocument(row: any): Document {
     createdAt: row.created_at,
     userId: row.user_id ?? null,
     memberId: row.member_id ?? null,
+    clinicalCodes: row.clinical_codes ?? null,
+    followUpDate: row.follow_up_date ?? null,
     b2ObjectKey: row.b2_object_key ?? null,
     fileMimeType: row.file_mime_type ?? null,
     verificationStatus: row.verification_status ?? "unverified",
@@ -80,6 +82,8 @@ function mapMedication(row: any): Medication {
     takenAt: row.taken_at ?? null,
     notes: row.notes ?? null,
     verificationStatus: row.verification_status ?? "unverified",
+    genericSalt: row.generic_salt ?? null,
+    pillsRemaining: row.pills_remaining ?? null,
   };
 }
 
@@ -306,6 +310,8 @@ export async function updateDocumentExtraction(
       confidenceNote?: string | null;
       verificationStatus?: string | null;
       memberId?: string | null;
+      clinicalCodes?: unknown[] | null;
+      followUpDate?: string | null;
     };
     medications?: Omit<Medication, "id" | "documentId">[];
     labResults?: Omit<LabResult, "id" | "documentId">[];
@@ -323,6 +329,8 @@ export async function updateDocumentExtraction(
     if (input.docFields.confidenceNote !== undefined) patch.confidence_note = input.docFields.confidenceNote;
     if (input.docFields.verificationStatus !== undefined) patch.verification_status = input.docFields.verificationStatus;
     if (input.docFields.memberId !== undefined) patch.member_id = input.docFields.memberId;
+    if (input.docFields.clinicalCodes !== undefined) patch.clinical_codes = input.docFields.clinicalCodes;
+    if (input.docFields.followUpDate !== undefined) patch.follow_up_date = input.docFields.followUpDate;
 
     // Resolve the member this document belongs to so child rows inherit it.
     let memberId: string | null = input.docFields.memberId ?? null;
@@ -361,6 +369,7 @@ export async function updateDocumentExtraction(
             frequency: m.frequency ?? null,
             duration: m.duration ?? null,
             verification_status: input.docFields.verificationStatus ?? "unverified",
+            generic_salt: m.genericSalt ?? null,
           })),
         );
       }
@@ -399,6 +408,8 @@ export async function updateDocumentExtraction(
       ...(input.docFields.confidenceNote !== undefined ? { confidenceNote: input.docFields.confidenceNote } : {}),
       ...(input.docFields.verificationStatus !== undefined ? { verificationStatus: input.docFields.verificationStatus } : {}),
       ...(input.docFields.memberId !== undefined ? { memberId: input.docFields.memberId } : {}),
+      ...(input.docFields.clinicalCodes !== undefined ? { clinicalCodes: input.docFields.clinicalCodes } : {}),
+      ...(input.docFields.followUpDate !== undefined ? { followUpDate: input.docFields.followUpDate } : {}),
       ...(input.medications
         ? { medications: input.medications.map((m) => ({ ...m, id: randomId(), documentId: id, memberId: m.memberId ?? nextMemberId })) }
         : {}),
@@ -446,6 +457,8 @@ export async function saveRecord(input: NewRecord): Promise<Document> {
         source: input.source,
         user_id: input.userId ?? null,
         member_id: memberId,
+        clinical_codes: input.clinicalCodes ?? null,
+        follow_up_date: input.followUpDate ?? null,
         b2_object_key: input.b2ObjectKey ?? null,
         file_mime_type: input.fileMimeType ?? null,
         verification_status: input.verificationStatus ?? "unverified",
@@ -468,6 +481,7 @@ export async function saveRecord(input: NewRecord): Promise<Document> {
           dosage: m.dosage ?? null,
           frequency: m.frequency ?? null,
           duration: m.duration ?? null,
+          generic_salt: m.genericSalt ?? null,
           verification_status: input.verificationStatus ?? "unverified",
         })),
       );
@@ -511,6 +525,8 @@ export async function saveRecord(input: NewRecord): Promise<Document> {
     createdAt: new Date().toISOString(),
     userId: input.userId ?? null,
     memberId: input.memberId ?? null,
+    clinicalCodes: input.clinicalCodes ?? null,
+    followUpDate: input.followUpDate ?? null,
     b2ObjectKey: input.b2ObjectKey ?? null,
     fileMimeType: input.fileMimeType ?? null,
     verificationStatus: input.verificationStatus ?? "unverified",
@@ -522,6 +538,8 @@ export async function saveRecord(input: NewRecord): Promise<Document> {
       frequency: m.frequency ?? null,
       duration: m.duration ?? null,
       memberId: m.memberId ?? input.memberId ?? null,
+      genericSalt: m.genericSalt ?? null,
+      pillsRemaining: m.pillsRemaining ?? null,
       verificationStatus: input.verificationStatus ?? "unverified",
     })),
     labResults: input.labResults.map((l) => ({
