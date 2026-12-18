@@ -52,9 +52,13 @@ export async function POST(request: Request, { params }: Params) {
     );
   }
 
-  let body: { imageBase64?: string; mimeType?: string };
+  let body: { imageBase64?: string; mimeType?: string; memberId?: string };
   try {
-    body = (await request.json()) as { imageBase64?: string; mimeType?: string };
+    body = (await request.json()) as {
+      imageBase64?: string;
+      mimeType?: string;
+      memberId?: string;
+    };
   } catch {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
@@ -83,9 +87,16 @@ export async function POST(request: Request, { params }: Params) {
     );
   }
 
-  await updateDocumentFile(id, { b2ObjectKey: objectKey, fileMimeType: mimeType });
+  await updateDocumentFile(id, {
+    b2ObjectKey: objectKey,
+    fileMimeType: mimeType,
+    ...(body.memberId ? { memberId: body.memberId } : {}),
+  });
 
-  return NextResponse.json({ b2_object_key: objectKey });
+  return NextResponse.json({
+    b2_object_key: objectKey,
+    member_id: body.memberId ?? doc.memberId ?? null,
+  });
 }
 
 // Returns/redirects to a short-lived presigned B2 URL for a private file.

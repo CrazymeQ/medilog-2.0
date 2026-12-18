@@ -12,6 +12,7 @@ import {
 
 interface AtlasTimelineProps {
   reports: AtlasReport[];
+  activeMemberId?: string | null;
   activeDate: string | null;
   activeOrgan: OrganKey | null;
   activeCategory: ReportCategory | "all";
@@ -27,7 +28,8 @@ function startOfMonth(d: Date): Date {
 }
 
 export default function AtlasTimeline({
-  reports,
+  reports: allReports,
+  activeMemberId,
   activeDate,
   activeOrgan,
   activeCategory,
@@ -35,6 +37,14 @@ export default function AtlasTimeline({
   onCategory,
   onClearDate,
 }: AtlasTimelineProps) {
+  const reports = useMemo(() => {
+    if (!activeMemberId) return allReports;
+    const tagged = allReports.filter((r) => {
+      const doc = r.document as unknown as { memberId?: string | null; member_id?: string | null };
+      return (doc.memberId ?? doc.member_id) === activeMemberId;
+    });
+    return tagged.length > 0 || allReports.length === 0 ? tagged : allReports;
+  }, [allReports, activeMemberId]);
   const [zoom, setZoom] = useState<string>("all");
   const [hover, setHover] = useState<{ report: AtlasReport; x: number; y: number } | null>(null);
 

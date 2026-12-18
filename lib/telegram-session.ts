@@ -32,7 +32,7 @@ export function startSessionFields(now = Date.now()) {
 }
 
 export type TelegramPendingAction =
-  | { type: "document"; fileId: string; mimeType: string }
+  | { type: "document"; fileId: string; mimeType: string; memberHint?: string }
   | { type: "share"; minutes?: number }
   | { type: "records" }
   | { type: "meds" }

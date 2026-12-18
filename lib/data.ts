@@ -57,6 +57,7 @@ function mapDocument(row: any): Document {
     source: row.source,
     createdAt: row.created_at,
     userId: row.user_id ?? null,
+    memberId: row.member_id ?? null,
     b2ObjectKey: row.b2_object_key ?? null,
     fileMimeType: row.file_mime_type ?? null,
     verificationStatus: row.verification_status ?? "unverified",
@@ -74,6 +75,7 @@ function mapMedication(row: any): Medication {
     frequency: row.frequency ?? null,
     duration: row.duration ?? null,
     userId: row.user_id ?? null,
+    memberId: row.member_id ?? null,
     isManual: row.is_manual ?? false,
     takenAt: row.taken_at ?? null,
     notes: row.notes ?? null,
@@ -91,7 +93,57 @@ function mapLabResult(row: any): LabResult {
     referenceRange: row.reference_range ?? null,
     status: row.status ?? null,
     testDate: row.test_date ?? null,
+    memberId: row.member_id ?? null,
   };
+}
+
+// Resolve the default (Self) family member for a user, creating it on first
+// use if the user has no family_members row yet. Returns null when Supabase
+// is unavailable or the insert fails.
+async function resolveDefaultMemberId(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("family_members")
+    .select("id, is_default")
+    .eq("user_id", userId)
+    .order("is_default", { ascending: false })
+    .order("created_at", { ascending: true })
+    .limit(1);
+  if (!error && data && data.length > 0) {
+    return (data[0] as { id: string }).id;
+  }
+  const { data: created, error: insertError } = await supabase
+    .from("family_members")
+    .insert({ user_id: userId, name: "Self", relation: "Self", is_default: true })
+    .select("id")
+    .single();
+  if (insertError || !created) {
+    console.error("[MediLog] Could not resolve default family member:", insertError);
+    return null;
+  }
+  return (created as { id: string }).id;
+}
+
+// Resolve a caller-supplied memberId against the user's family members,
+// falling back to the default Self member when omitted or invalid.
+async function resolveMemberIdForUser(
+  supabase: SupabaseClient,
+  userId: string | null | undefined,
+  requestedMemberId?: string | null,
+): Promise<string | null> {
+  if (requestedMemberId && userId) {
+    const { data, error } = await supabase
+      .from("family_members")
+      .select("id")
+      .eq("id", requestedMemberId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!error && data) return (data as { id: string }).id;
+  }
+  if (!userId) return null;
+  return resolveDefaultMemberId(supabase, userId);
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -115,13 +167,17 @@ export async function getPatient(): Promise<Patient> {
   return DEMO_PATIENT;
 }
 
-export async function getDocuments(): Promise<Document[]> {
+export async function getDocuments(
+  memberId?: string | null,
+): Promise<Document[]> {
   const supabase = getClient();
   if (supabase) {
-    const { data: docs, error } = await supabase
+    let query = supabase
       .from("documents")
       .select("*")
       .order("document_date", { ascending: false, nullsFirst: false });
+    if (memberId) query = query.eq("member_id", memberId);
+    const { data: docs, error } = await query;
 
     if (!error && docs && docs.length > 0) {
       const ids = docs.map((d) => d.id);
@@ -143,20 +199,26 @@ export async function getDocuments(): Promise<Document[]> {
     }
   }
 
-  return [...memoryDocs].sort(byDateDesc);
+  const memoryResult = memberId
+    ? memoryDocs.filter((d) => d.memberId === memberId)
+    : memoryDocs;
+  return [...memoryResult].sort(byDateDesc);
 }
 
 export async function getDocumentsForUser(
   userId: string,
+  memberId?: string | null,
 ): Promise<Document[]> {
   const supabase = getClient();
   if (!supabase) return [];
 
-  const { data: docs, error } = await supabase
+  let query = supabase
     .from("documents")
     .select("*")
     .eq("user_id", userId)
     .order("document_date", { ascending: false, nullsFirst: false });
+  if (memberId) query = query.eq("member_id", memberId);
+  const { data: docs, error } = await query;
 
   if (error || !docs || docs.length === 0) return [];
 
@@ -192,30 +254,41 @@ export async function getDocumentById(id: string): Promise<Document | null> {
       .eq("id", id)
       .maybeSingle();
     if (error || !row) return null;
-    return mapDocument(row);
+    const document = mapDocument(row);
+    const [{ data: meds }, { data: labs }] = await Promise.all([
+      supabase.from("medications").select("*").eq("document_id", id),
+      supabase.from("lab_results").select("*").eq("document_id", id),
+    ]);
+    document.medications = (meds ?? []).map(mapMedication);
+    document.labResults = (labs ?? []).map(mapLabResult);
+    return document;
   }
   return memoryDocs.find((d) => d.id === id) ?? null;
 }
 
 export async function updateDocumentFile(
   id: string,
-  fields: { b2ObjectKey: string; fileMimeType: string },
+  fields: { b2ObjectKey: string; fileMimeType: string; memberId?: string | null },
 ): Promise<void> {
   const supabase = getClient();
   if (supabase) {
-    const { error } = await supabase
-      .from("documents")
-      .update({
-        b2_object_key: fields.b2ObjectKey,
-        file_mime_type: fields.fileMimeType,
-      })
-      .eq("id", id);
+    const patch: Record<string, unknown> = {
+      b2_object_key: fields.b2ObjectKey,
+      file_mime_type: fields.fileMimeType,
+    };
+    if (fields.memberId !== undefined) patch.member_id = fields.memberId;
+    const { error } = await supabase.from("documents").update(patch).eq("id", id);
     if (error) throw new Error(error.message);
     return;
   }
   memoryDocs = memoryDocs.map((d) =>
     d.id === id
-      ? { ...d, b2ObjectKey: fields.b2ObjectKey, fileMimeType: fields.fileMimeType }
+      ? {
+          ...d,
+          b2ObjectKey: fields.b2ObjectKey,
+          fileMimeType: fields.fileMimeType,
+          ...(fields.memberId !== undefined ? { memberId: fields.memberId } : {}),
+        }
       : d,
   );
 }
@@ -232,6 +305,7 @@ export async function updateDocumentExtraction(
       extractedJson?: Record<string, unknown> | null;
       confidenceNote?: string | null;
       verificationStatus?: string | null;
+      memberId?: string | null;
     };
     medications?: Omit<Medication, "id" | "documentId">[];
     labResults?: Omit<LabResult, "id" | "documentId">[];
@@ -248,6 +322,27 @@ export async function updateDocumentExtraction(
     if (input.docFields.extractedJson !== undefined) patch.extracted_json = input.docFields.extractedJson;
     if (input.docFields.confidenceNote !== undefined) patch.confidence_note = input.docFields.confidenceNote;
     if (input.docFields.verificationStatus !== undefined) patch.verification_status = input.docFields.verificationStatus;
+    if (input.docFields.memberId !== undefined) patch.member_id = input.docFields.memberId;
+
+    // Resolve the member this document belongs to so child rows inherit it.
+    let memberId: string | null = input.docFields.memberId ?? null;
+    if (memberId === null) {
+      const { data: row } = await supabase
+        .from("documents")
+        .select("member_id, user_id")
+        .eq("id", id)
+        .maybeSingle();
+      if (row) {
+        const existing = row as { member_id: string | null; user_id: string | null };
+        memberId = existing.member_id ?? null;
+        if (!memberId && existing.user_id) {
+          memberId = await resolveDefaultMemberId(supabase, existing.user_id);
+        }
+      }
+    }
+    if (memberId && patch.member_id === undefined) {
+      patch.member_id = memberId;
+    }
 
     if (Object.keys(patch).length > 0) {
       const { error } = await supabase.from("documents").update(patch).eq("id", id);
@@ -260,6 +355,7 @@ export async function updateDocumentExtraction(
         await supabase.from("medications").insert(
           input.medications.map((m) => ({
             document_id: id,
+            member_id: m.memberId ?? memberId,
             name: m.name,
             dosage: m.dosage ?? null,
             frequency: m.frequency ?? null,
@@ -275,6 +371,7 @@ export async function updateDocumentExtraction(
         await supabase.from("lab_results").insert(
           input.labResults.map((l) => ({
             document_id: id,
+            member_id: l.memberId ?? memberId,
             test_name: l.testName,
             value: l.value ?? null,
             unit: l.unit ?? null,
@@ -290,6 +387,7 @@ export async function updateDocumentExtraction(
 
   memoryDocs = memoryDocs.map((d) => {
     if (d.id !== id) return d;
+    const nextMemberId = input.docFields.memberId ?? d.memberId ?? null;
     return {
       ...d,
       ...(input.docFields.documentType !== undefined ? { documentType: input.docFields.documentType } : {}),
@@ -300,11 +398,12 @@ export async function updateDocumentExtraction(
       ...(input.docFields.extractedJson !== undefined ? { extractedJson: input.docFields.extractedJson } : {}),
       ...(input.docFields.confidenceNote !== undefined ? { confidenceNote: input.docFields.confidenceNote } : {}),
       ...(input.docFields.verificationStatus !== undefined ? { verificationStatus: input.docFields.verificationStatus } : {}),
+      ...(input.docFields.memberId !== undefined ? { memberId: input.docFields.memberId } : {}),
       ...(input.medications
-        ? { medications: input.medications.map((m) => ({ ...m, id: randomId(), documentId: id })) }
+        ? { medications: input.medications.map((m) => ({ ...m, id: randomId(), documentId: id, memberId: m.memberId ?? nextMemberId })) }
         : {}),
       ...(input.labResults
-        ? { labResults: input.labResults.map((l) => ({ ...l, id: randomId(), documentId: id })) }
+        ? { labResults: input.labResults.map((l) => ({ ...l, id: randomId(), documentId: id, memberId: l.memberId ?? nextMemberId })) }
         : {}),
     };
   });
@@ -314,6 +413,23 @@ export async function saveRecord(input: NewRecord): Promise<Document> {
   const supabase = getClient();
 
   if (supabase) {
+    // Member inheritance: explicit memberId → default Self member → null.
+    let memberId: string | null = null;
+    if (input.memberId) {
+      if (input.userId) {
+        const { data, error } = await supabase
+          .from("family_members")
+          .select("id")
+          .eq("id", input.memberId)
+          .eq("user_id", input.userId)
+          .maybeSingle();
+        if (!error && data) memberId = (data as { id: string }).id;
+      }
+    }
+    if (!memberId && input.userId) {
+      memberId = await resolveMemberIdForUser(supabase, input.userId);
+    }
+
     const { data: doc, error } = await supabase
       .from("documents")
       .insert({
@@ -329,6 +445,7 @@ export async function saveRecord(input: NewRecord): Promise<Document> {
         confidence_note: input.confidenceNote ?? null,
         source: input.source,
         user_id: input.userId ?? null,
+        member_id: memberId,
         b2_object_key: input.b2ObjectKey ?? null,
         file_mime_type: input.fileMimeType ?? null,
         verification_status: input.verificationStatus ?? "unverified",
@@ -346,6 +463,7 @@ export async function saveRecord(input: NewRecord): Promise<Document> {
       await supabase.from("medications").insert(
         input.medications.map((m) => ({
           document_id: documentId,
+          member_id: m.memberId ?? memberId,
           name: m.name,
           dosage: m.dosage ?? null,
           frequency: m.frequency ?? null,
@@ -359,6 +477,7 @@ export async function saveRecord(input: NewRecord): Promise<Document> {
       await supabase.from("lab_results").insert(
         input.labResults.map((l) => ({
           document_id: documentId,
+          member_id: l.memberId ?? memberId,
           test_name: l.testName,
           value: l.value ?? null,
           unit: l.unit ?? null,
@@ -369,7 +488,7 @@ export async function saveRecord(input: NewRecord): Promise<Document> {
       );
     }
 
-    const saved = await getDocument(documentId);
+    const saved = await getDocumentById(documentId);
     if (!saved) throw new Error("Saved document could not be re-read");
     return saved;
   }
@@ -391,6 +510,7 @@ export async function saveRecord(input: NewRecord): Promise<Document> {
     source: input.source,
     createdAt: new Date().toISOString(),
     userId: input.userId ?? null,
+    memberId: input.memberId ?? null,
     b2ObjectKey: input.b2ObjectKey ?? null,
     fileMimeType: input.fileMimeType ?? null,
     verificationStatus: input.verificationStatus ?? "unverified",
@@ -401,6 +521,7 @@ export async function saveRecord(input: NewRecord): Promise<Document> {
       dosage: m.dosage ?? null,
       frequency: m.frequency ?? null,
       duration: m.duration ?? null,
+      memberId: m.memberId ?? input.memberId ?? null,
       verificationStatus: input.verificationStatus ?? "unverified",
     })),
     labResults: input.labResults.map((l) => ({
@@ -412,6 +533,7 @@ export async function saveRecord(input: NewRecord): Promise<Document> {
       referenceRange: l.referenceRange ?? null,
       status: l.status ?? null,
       testDate: l.testDate ?? null,
+      memberId: l.memberId ?? input.memberId ?? null,
     })),
   };
 
@@ -423,6 +545,7 @@ export async function saveRecord(input: NewRecord): Promise<Document> {
 
 export interface ManualMedicationInput {
   userId: string;
+  memberId?: string | null;
   name: string;
   dosage?: string | null;
   takenAt: string; // ISO timestamp
@@ -434,11 +557,17 @@ export async function saveManualMedication(
 ): Promise<Medication> {
   const supabase = getClient();
   if (supabase) {
+    const memberId = await resolveMemberIdForUser(
+      supabase,
+      input.userId,
+      input.memberId,
+    );
     const { data, error } = await supabase
       .from("medications")
       .insert({
         document_id: null,
         user_id: input.userId,
+        member_id: memberId,
         name: input.name,
         dosage: input.dosage ?? null,
         is_manual: true,
@@ -462,6 +591,7 @@ export async function saveManualMedication(
     frequency: null,
     duration: null,
     userId: input.userId,
+    memberId: input.memberId ?? null,
     isManual: true,
     takenAt: input.takenAt,
     notes: input.notes ?? null,
@@ -473,19 +603,23 @@ export async function saveManualMedication(
 
 export async function getManualMedicationsForUser(
   userId: string,
+  memberId?: string | null,
 ): Promise<Medication[]> {
   const supabase = getClient();
   if (supabase) {
-    const { data, error } = await supabase
+    let query = supabase
       .from("medications")
       .select("*")
       .eq("user_id", userId)
       .eq("is_manual", true)
       .order("taken_at", { ascending: false });
+    if (memberId) query = query.eq("member_id", memberId);
+    const { data, error } = await query;
     if (error || !data) return [];
     return data.map(mapMedication);
   }
-  return memoryManualMeds.filter((m) => m.userId === userId);
+  const mem = memoryManualMeds.filter((m) => m.userId === userId);
+  return memberId ? mem.filter((m) => m.memberId === memberId) : mem;
 }
 
 function randomId(): string {

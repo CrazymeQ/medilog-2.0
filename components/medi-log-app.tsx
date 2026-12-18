@@ -8,6 +8,7 @@ import {
   FlaskConical,
   HeartPulse,
   Loader2,
+  Lock,
   Pill,
   Plus,
   Search,
@@ -25,7 +26,6 @@ import {
   getPatient,
   isSupabaseConfigured,
   resetDemoData,
-  saveManualMedication,
   saveRecord,
 } from "@/lib/data";
 import {
@@ -100,6 +100,25 @@ interface ToastItem {
   kind: "success" | "info" | "error";
 }
 
+interface FamilyMember {
+  id: string;
+  user_id: string;
+  name: string;
+  relation: string;
+  dob: string | null;
+  is_default: boolean;
+  created_at: string;
+  has_pin: boolean;
+}
+
+const RELATION_OPTIONS = ["Self", "Parent", "Spouse", "Sibling", "Child"] as const;
+
+// Read a document's member id from either camelCase (mapped) or snake_case fields.
+function docMemberId(doc: Document): string | null {
+  const raw = doc as unknown as { memberId?: string | null; member_id?: string | null };
+  return raw.memberId ?? raw.member_id ?? null;
+}
+
 export default function MediLogApp() {
   const [patient, setPatient] = useState<Patient | null>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
@@ -144,6 +163,22 @@ export default function MediLogApp() {
   const [vitalKey, setVitalKey] = useState<string>("");
   const [vitalInput, setVitalInput] = useState("");
 
+  // ---- Family profiles ----
+  const [members, setMembers] = useState<FamilyMember[]>([]);
+  const [activeMemberId, setActiveMemberId] = useState<string | null>(null);
+  const [unlockedMemberIds, setUnlockedMemberIds] = useState<string[]>([]);
+  const [pinTarget, setPinTarget] = useState<FamilyMember | null>(null);
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinBusy, setPinBusy] = useState(false);
+  const [showAddMember, setShowAddMember] = useState(false);
+  const [addName, setAddName] = useState("");
+  const [addRelation, setAddRelation] = useState<string>("Parent");
+  const [addDob, setAddDob] = useState("");
+  const [addPin, setAddPin] = useState("");
+  const [addError, setAddError] = useState<string | null>(null);
+  const [addBusy, setAddBusy] = useState(false);
+
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastId = useRef(0);
 
@@ -169,6 +204,33 @@ export default function MediLogApp() {
     }
   }, []);
 
+  const fetchFamily = useCallback(async (): Promise<FamilyMember[]> => {
+    try {
+      const res = await fetch("/api/family");
+      if (!res.ok) return [];
+      const data = (await res.json()) as { members?: FamilyMember[] };
+      const list = data.members ?? [];
+      setMembers(list);
+      if (list.length > 0) {
+        setActiveMemberId((prev) => {
+          if (prev && list.some((m) => m.id === prev)) return prev;
+          const def = list.find((m) => m.is_default) ?? list[0];
+          return def.id;
+        });
+        // Default profile with no PIN is implicitly unlocked.
+        const def = list.find((m) => m.is_default);
+        if (def && !def.has_pin) {
+          setUnlockedMemberIds((prev) =>
+            prev.includes(def.id) ? prev : [...prev, def.id],
+          );
+        }
+      }
+      return list;
+    } catch {
+      return [];
+    }
+  }, []);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
@@ -179,7 +241,8 @@ export default function MediLogApp() {
 
       if (user) {
         setPatient(null);
-        const [docs, medsLog] = await Promise.all([
+        const [, docs, medsLog] = await Promise.all([
+          fetchFamily(),
           getDocumentsForUser(user.user_id),
           getManualMedicationsForUser(user.user_id),
         ]);
@@ -196,13 +259,45 @@ export default function MediLogApp() {
     } finally {
       setLoading(false);
     }
-  }, [fetchCurrentUser]);
+  }, [fetchCurrentUser, fetchFamily]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  const reports = useMemo(() => documents.map(toAtlasReport), [documents]);
+  // Records that carry a member tag are filtered to the active profile;
+  // legacy/unassigned data (no member tag anywhere) stays visible.
+  const documentsHaveMemberTags = useMemo(
+    () => documents.some((d) => Boolean(docMemberId(d))),
+    [documents],
+  );
+
+  const memberDocuments = useMemo(() => {
+    if (!activeMemberId || !documentsHaveMemberTags) return documents;
+    return documents.filter((d) => docMemberId(d) === activeMemberId);
+  }, [documents, activeMemberId, documentsHaveMemberTags]);
+
+  const memberManualMeds = useMemo(() => {
+    const manualTags = (m: Medication) => {
+      const raw = m as unknown as {
+        memberId?: string | null;
+        member_id?: string | null;
+      };
+      return raw.memberId ?? raw.member_id ?? null;
+    };
+    if (!activeMemberId || members.length === 0) return manualMeds;
+    const anyTagged = manualMeds.some((m) => Boolean(manualTags(m)));
+    if (!anyTagged) return manualMeds;
+    return manualMeds.filter((m) => manualTags(m) === activeMemberId);
+  }, [manualMeds, activeMemberId, members.length]);
+
+  const reports = useMemo(() => memberDocuments.map(toAtlasReport), [memberDocuments]);
+
+  const availableOrgans = useMemo(() => {
+    const set = new Set<OrganKey>();
+    reports.forEach((r) => set.add(r.organ));
+    return Array.from(set);
+  }, [reports]);
 
   const filteredReports = useMemo(
     () =>
@@ -226,7 +321,7 @@ export default function MediLogApp() {
   );
 
   useEffect(() => {
-    const derived = buildVitalSeries(documents);
+    const derived = buildVitalSeries(memberDocuments);
     setVitalValues(derived);
     setVitalKey((prev) => (derived.some((v) => v.key === prev) ? prev : derived[0]?.key ?? ""));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -234,11 +329,11 @@ export default function MediLogApp() {
 
   const patientName = currentUser?.name ?? (patient ? `${patient.fullName}, ${patient.age}` : "MediLog");
   const activeMeds = useMemo(() => {
-    const names = documents.flatMap((d) =>
+    const names = memberDocuments.flatMap((d) =>
       d.medications.map((m) => [m.name, m.dosage].filter(Boolean).join(" ")),
     );
     return Array.from(new Set(names.filter(Boolean)));
-  }, [documents]);
+  }, [memberDocuments]);
 
   async function handleLoadDemo() {
     setLoading(true);
@@ -268,7 +363,11 @@ export default function MediLogApp() {
       const res = await fetch("/api/extract", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ imageBase64: base64, mimeType }),
+        body: JSON.stringify({
+          imageBase64: base64,
+          mimeType,
+          ...(activeMemberId ? { memberId: activeMemberId } : {}),
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -288,34 +387,78 @@ export default function MediLogApp() {
   async function handleConfirmSave(edited: ExtractedDocument) {
     setSaving(true);
     try {
-      const saved = await saveRecord({
-        documentType: edited.document_type,
-        title: deriveTitle(edited.document_type),
-        documentDate: edited.document_date,
-        doctorOrLabName: edited.doctor_or_lab_name,
-        diagnosisOrSummary: edited.diagnosis_or_summary,
-        imageUrl: reviewImage,
-        extractedJson: edited as unknown as Record<string, unknown>,
-        confidenceNote: edited.confidence_note,
-        source: "upload",
-        userId: currentUser?.user_id ?? null,
-        fileMimeType: uploadImage?.mimeType ?? null,
-        verificationStatus: computeVerificationStatus(edited),
-        medications: edited.medications.map((m) => ({
-          name: m.name,
-          dosage: m.dosage,
-          frequency: m.frequency,
-          duration: m.duration,
-        })),
-        labResults: edited.lab_results.map((l) => ({
-          testName: l.test_name,
-          value: l.value,
-          unit: l.unit,
-          referenceRange: l.reference_range,
-          status: l.status,
-          testDate: edited.document_date ?? null,
-        })),
-      });
+      let saved: Document;
+      if (currentUser) {
+        // Persist through /api/documents so member_id is resolved server-side.
+        const res = await fetch("/api/documents", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            documentType: edited.document_type,
+            title: deriveTitle(edited.document_type),
+            documentDate: edited.document_date,
+            doctorOrLabName: edited.doctor_or_lab_name,
+            diagnosisOrSummary: edited.diagnosis_or_summary,
+            imageUrl: reviewImage,
+            extractedJson: edited as unknown as Record<string, unknown>,
+            confidenceNote: edited.confidence_note,
+            hasDoctorSignature: edited.has_doctor_signature,
+            fileMimeType: uploadImage?.mimeType ?? null,
+            ...(activeMemberId ? { memberId: activeMemberId } : {}),
+            medications: edited.medications.map((m) => ({
+              name: m.name,
+              dosage: m.dosage,
+              frequency: m.frequency,
+              duration: m.duration,
+            })),
+            labResults: edited.lab_results.map((l) => ({
+              testName: l.test_name,
+              value: l.value,
+              unit: l.unit,
+              referenceRange: l.reference_range,
+              status: l.status,
+              testDate: edited.document_date ?? null,
+            })),
+          }),
+        });
+        const json = (await res.json().catch(() => null)) as {
+          document?: Document;
+          error?: string;
+        } | null;
+        if (!res.ok || !json?.document) {
+          throw new Error(json?.error || "Failed to save record.");
+        }
+        saved = json.document;
+      } else {
+        saved = await saveRecord({
+          documentType: edited.document_type,
+          title: deriveTitle(edited.document_type),
+          documentDate: edited.document_date,
+          doctorOrLabName: edited.doctor_or_lab_name,
+          diagnosisOrSummary: edited.diagnosis_or_summary,
+          imageUrl: reviewImage,
+          extractedJson: edited as unknown as Record<string, unknown>,
+          confidenceNote: edited.confidence_note,
+          source: "upload",
+          userId: null,
+          fileMimeType: uploadImage?.mimeType ?? null,
+          verificationStatus: computeVerificationStatus(edited),
+          medications: edited.medications.map((m) => ({
+            name: m.name,
+            dosage: m.dosage,
+            frequency: m.frequency,
+            duration: m.duration,
+          })),
+          labResults: edited.lab_results.map((l) => ({
+            testName: l.test_name,
+            value: l.value,
+            unit: l.unit,
+            referenceRange: l.reference_range,
+            status: l.status,
+            testDate: edited.document_date ?? null,
+          })),
+        });
+      }
 
       if (currentUser && uploadImage && saved.id) {
         try {
@@ -325,6 +468,7 @@ export default function MediLogApp() {
             body: JSON.stringify({
               imageBase64: uploadImage.base64,
               mimeType: uploadImage.mimeType,
+              ...(activeMemberId ? { memberId: activeMemberId } : {}),
             }),
           });
           if (res.ok) {
@@ -367,20 +511,143 @@ export default function MediLogApp() {
     }
     setManualSaving(true);
     try {
-      const saved = await saveManualMedication({
-        userId: currentUser.user_id,
-        name: data.name,
-        dosage: data.dosage || null,
-        takenAt: new Date(data.takenAt).toISOString(),
-        notes: data.notes || null,
+      const res = await fetch("/api/medications", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: data.name,
+          dosage: data.dosage || null,
+          takenAt: new Date(data.takenAt).toISOString(),
+          notes: data.notes || null,
+          ...(activeMemberId ? { memberId: activeMemberId } : {}),
+        }),
       });
-      setManualMeds((prev) => [saved, ...prev]);
+      const json = (await res.json().catch(() => null)) as {
+        medication?: Medication;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.medication) {
+        throw new Error(json?.error || "Failed to save medicine log.");
+      }
+      setManualMeds((prev) => [json.medication as Medication, ...prev]);
       setShowManualMed(false);
-      pushToast(`Logged ${saved.name}`, "success");
+      pushToast(`Logged ${json.medication.name}`, "success");
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "Failed to save medicine log.");
     } finally {
       setManualSaving(false);
+    }
+  }
+
+  // ---- Family profile switching ----
+  function handleMemberClick(member: FamilyMember) {
+    if (member.has_pin && !unlockedMemberIds.includes(member.id)) {
+      setPinTarget(member);
+      setPinInput("");
+      setPinError(null);
+      return;
+    }
+    setActiveMemberId(member.id);
+    setSelected(null);
+    setActiveOrgan(null);
+    setActiveDate(null);
+    setActiveCategory("all");
+    pushToast(`Switched to ${member.name}'s vault`, "info");
+  }
+
+  async function handleVerifyPin(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pinTarget) return;
+    if (!/^\d{4}$/.test(pinInput)) {
+      setPinError("Enter the 4-digit PIN.");
+      return;
+    }
+    setPinBusy(true);
+    setPinError(null);
+    try {
+      const res = await fetch("/api/family/verify-pin", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ memberId: pinTarget.id, pin: pinInput }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.ok) {
+        setPinError(json?.error || "Incorrect PIN.");
+        return;
+      }
+      setUnlockedMemberIds((prev) =>
+        prev.includes(pinTarget.id) ? prev : [...prev, pinTarget.id],
+      );
+      setActiveMemberId(pinTarget.id);
+      setSelected(null);
+      setActiveOrgan(null);
+      setActiveDate(null);
+      setActiveCategory("all");
+      pushToast(`Unlocked ${pinTarget.name}'s vault`, "success");
+      setPinTarget(null);
+    } catch {
+      setPinError("Could not verify PIN. Please try again.");
+    } finally {
+      setPinBusy(false);
+    }
+  }
+
+  function openAddMember() {
+    setAddName("");
+    setAddRelation("Parent");
+    setAddDob("");
+    setAddPin("");
+    setAddError(null);
+    setShowAddMember(true);
+  }
+
+  async function handleAddMember(e: React.FormEvent) {
+    e.preventDefault();
+    const name = addName.trim();
+    if (!name) {
+      setAddError("Name is required.");
+      return;
+    }
+    if (addPin && !/^\d{4}$/.test(addPin)) {
+      setAddError("PIN must be exactly 4 digits.");
+      return;
+    }
+    setAddBusy(true);
+    setAddError(null);
+    try {
+      const res = await fetch("/api/family", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name,
+          relation: addRelation,
+          ...(addDob ? { dob: addDob } : {}),
+          ...(addPin ? { pin: addPin } : {}),
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as
+        | (FamilyMember & { error?: string })
+        | null;
+      if (!res.ok || !json || !json.id) {
+        setAddError(json?.error || "Could not add family member.");
+        return;
+      }
+      setShowAddMember(false);
+      await fetchFamily();
+      setUnlockedMemberIds((prev) => (prev.includes(json.id) ? prev : [...prev, json.id]));
+      setActiveMemberId(json.id);
+      setSelected(null);
+      setActiveOrgan(null);
+      setActiveDate(null);
+      setActiveCategory("all");
+      pushToast(`Added ${json.name} and switched profile`, "success");
+    } catch {
+      setAddError("Something went wrong. Please try again.");
+    } finally {
+      setAddBusy(false);
     }
   }
 
@@ -404,6 +671,8 @@ export default function MediLogApp() {
       if (e.key === "Escape") {
         setSearchOpen(false);
         setShowErasure(false);
+        setShowAddMember(false);
+        setPinTarget(null);
         setSelected(null);
       }
     }
@@ -535,12 +804,49 @@ export default function MediLogApp() {
           </span>
         </div>
 
-        <div className="flex items-center gap-1 bg-[#F1F5F9] p-1 rounded-full border border-[#E2E8F0]/80 shrink-0">
-          <span className="px-3.5 py-1 rounded-full text-xs font-semibold bg-white text-[#0F172A] shadow-sm transition flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#059669]" />
-            <span className="hidden sm:inline max-w-[150px] truncate">{patientName}</span>
-            <span className="sm:hidden">{currentUser ? "Self" : "Demo"}</span>
-          </span>
+        <div className="flex items-center gap-1 bg-[#F1F5F9] p-1 rounded-full border border-[#E2E8F0]/80 shrink-0 max-w-[46vw] overflow-x-auto">
+          {members.length > 0 ? (
+            members.map((member) => {
+              const isActive = member.id === activeMemberId;
+              const locked = member.has_pin && !unlockedMemberIds.includes(member.id);
+              return (
+                <button
+                  key={member.id}
+                  type="button"
+                  onClick={() => handleMemberClick(member)}
+                  title={`${member.name}${member.relation ? ` · ${member.relation}` : ""}`}
+                  className={`px-3.5 py-1 rounded-full text-xs transition flex items-center gap-1.5 whitespace-nowrap ${
+                    isActive
+                      ? "font-semibold bg-white text-[#0F172A] shadow-sm"
+                      : "font-medium text-[#475569] hover:text-[#0F172A]"
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${isActive ? "bg-[#059669]" : "bg-[#94A3B8]"}`}
+                  />
+                  <span className="max-w-[90px] truncate">{member.name}</span>
+                  {locked && <Lock className="w-3 h-3 text-[#94A3B8]" />}
+                </button>
+              );
+            })
+          ) : (
+            <span className="px-3.5 py-1 rounded-full text-xs font-semibold bg-white text-[#0F172A] shadow-sm transition flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#059669]" />
+              <span className="hidden sm:inline max-w-[150px] truncate">{patientName}</span>
+              <span className="sm:hidden">{currentUser ? "Self" : "Demo"}</span>
+            </span>
+          )}
+          {currentUser && (
+            <button
+              type="button"
+              onClick={openAddMember}
+              title="Add family member"
+              className="px-2.5 py-1 rounded-full text-xs font-semibold text-[#0F766E] hover:bg-white transition flex items-center gap-0.5 whitespace-nowrap"
+            >
+              <Plus className="w-3 h-3" />
+              Add
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -692,6 +998,7 @@ export default function MediLogApp() {
                     <div className="lg:col-span-6 bg-white rounded-3xl border border-[#E2E8F0] card-shadow p-3.5 flex flex-col">
                       <Anatomy3D
                         activeOrgan={activeOrgan}
+                        availableOrgans={availableOrgans}
                         onSelectOrgan={setActiveOrgan}
                         onResetFilters={() => {
                           setActiveOrgan(null);
@@ -848,6 +1155,7 @@ export default function MediLogApp() {
 
                   <AtlasTimeline
                     reports={reports}
+                    activeMemberId={activeMemberId}
                     activeDate={activeDate}
                     activeOrgan={activeOrgan}
                     activeCategory={activeCategory}
@@ -1003,13 +1311,13 @@ export default function MediLogApp() {
                             <p className="text-[10px] font-semibold uppercase tracking-widest text-[#94A3B8] mb-2">
                               Recent uploads
                             </p>
-                            {documents.length === 0 ? (
+                            {memberDocuments.length === 0 ? (
                               <p className="text-xs text-[#64748B]">
                                 No records yet. Upload your first document to get started.
                               </p>
                             ) : (
                               <ul className="divide-y divide-[#E2E8F0]">
-                                {documents.slice(0, 6).map((d) => (
+                                {memberDocuments.slice(0, 6).map((d) => (
                                   <li
                                     key={d.id}
                                     className="py-3 flex items-center justify-between gap-3"
@@ -1071,7 +1379,7 @@ export default function MediLogApp() {
                           {activeMeds.length}
                         </p>
                         <p className="text-[11px] text-[#059669] font-medium mt-0.5">
-                          Across {documents.length} record{documents.length === 1 ? "" : "s"}
+                          Across {memberDocuments.length} record{memberDocuments.length === 1 ? "" : "s"}
                         </p>
                       </div>
                     </div>
@@ -1082,7 +1390,7 @@ export default function MediLogApp() {
                       </p>
                       <div className="flex items-baseline gap-2 mt-1">
                         <span className="font-mono text-3xl font-bold text-[#0F172A]">
-                          {manualMeds.length}
+                          {memberManualMeds.length}
                         </span>
                         <span className="text-xs font-semibold text-[#0F766E]">manual logs</span>
                       </div>
@@ -1129,7 +1437,7 @@ export default function MediLogApp() {
                       </button>
                     </div>
 
-                    {documents.every((d) => d.medications.length === 0) ? (
+                    {memberDocuments.every((d) => d.medications.length === 0) ? (
                       <div className="rounded-2xl border border-dashed border-[#CBD5E1] p-8 text-center">
                         <p className="text-sm font-semibold text-[#0F172A]">
                           No medications recorded
@@ -1140,7 +1448,7 @@ export default function MediLogApp() {
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        {documents.flatMap((d) =>
+                        {memberDocuments.flatMap((d) =>
                           d.medications.map((m) => (
                             <div
                               key={m.id}
@@ -1189,14 +1497,14 @@ export default function MediLogApp() {
                     )}
                   </div>
 
-                  {manualMeds.length > 0 && (
+                  {memberManualMeds.length > 0 && (
                     <div className="bg-white rounded-3xl border border-[#E2E8F0] card-shadow p-6">
                       <h2 className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
                         <Pill className="w-4 h-4 text-[#0F766E]" />
                         Medicine Log
                       </h2>
                       <ul className="mt-3 divide-y divide-[#E2E8F0]">
-                        {manualMeds.map((m) => (
+                        {memberManualMeds.map((m) => (
                           <li
                             key={m.id}
                             className="flex items-start justify-between gap-3 py-2.5"
@@ -1294,7 +1602,7 @@ export default function MediLogApp() {
                           </div>
                         )}
 
-                        <LabTrendChart documents={documents} />
+                        <LabTrendChart documents={memberDocuments} />
                       </div>
 
                       <div className="lg:col-span-4 bg-white rounded-3xl border border-[#E2E8F0] card-shadow p-6 space-y-5">
@@ -1852,6 +2160,165 @@ export default function MediLogApp() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ===================== FAMILY PIN MODAL ===================== */}
+      {pinTarget && (
+        <div className="fixed inset-0 z-[70] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleVerifyPin}
+            className="bg-white rounded-3xl p-6 w-full max-w-xs card-shadow border border-[#E2E8F0] text-center fade-in"
+          >
+            <div className="mx-auto w-10 h-10 rounded-xl bg-[#F0FDFA] border border-[#CCFBF1] text-[#0F766E] flex items-center justify-center">
+              <Lock className="w-5 h-5" />
+            </div>
+            <h4 className="font-display font-bold text-[#0F172A] mt-3">
+              Unlock {pinTarget.name}&apos;s Vault
+            </h4>
+            <p className="text-xs text-[#64748B] mt-1 mb-4">Enter the 4-digit PIN</p>
+            <input
+              autoFocus
+              maxLength={4}
+              inputMode="numeric"
+              type="password"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
+              placeholder="••••"
+              className="w-full h-12 text-center font-mono text-2xl tracking-[0.5em] rounded-xl border border-[#E2E8F0] focus:outline-none focus:border-[#0F766E]"
+            />
+            {pinError && (
+              <p className="text-[11px] text-[#DC2626] mt-2 font-medium">{pinError}</p>
+            )}
+            <div className="flex gap-2 mt-5">
+              <button
+                type="button"
+                onClick={() => setPinTarget(null)}
+                className="flex-1 h-10 rounded-xl bg-slate-100 text-[#475569] text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={pinBusy || pinInput.length !== 4}
+                className="flex-1 h-10 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {pinBusy ? "Verifying…" : "Unlock"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ===================== ADD FAMILY MEMBER MODAL ===================== */}
+      {showAddMember && (
+        <div
+          className="fixed inset-0 z-[70] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowAddMember(false);
+          }}
+        >
+          <form
+            onSubmit={handleAddMember}
+            className="bg-white rounded-3xl p-6 w-full max-w-md card-shadow border border-[#E2E8F0] fade-in"
+          >
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <h4 className="font-display font-bold text-lg text-[#0F172A]">
+                  Add Family Member
+                </h4>
+                <p className="text-xs text-[#64748B] mt-0.5">
+                  Give each family member their own health vault.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddMember(false)}
+                className="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-[#64748B]"
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider mb-1.5">
+                  Name *
+                </label>
+                <input
+                  autoFocus
+                  value={addName}
+                  onChange={(e) => setAddName(e.target.value)}
+                  placeholder="e.g. Papa"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider mb-1.5">
+                  Relation
+                </label>
+                <select
+                  value={addRelation}
+                  onChange={(e) => setAddRelation(e.target.value)}
+                  className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                >
+                  {RELATION_OPTIONS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider mb-1.5">
+                  Date of Birth (optional)
+                </label>
+                <input
+                  type="date"
+                  value={addDob}
+                  onChange={(e) => setAddDob(e.target.value)}
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider mb-1.5">
+                  4-digit PIN (optional)
+                </label>
+                <input
+                  maxLength={4}
+                  inputMode="numeric"
+                  type="password"
+                  value={addPin}
+                  onChange={(e) => setAddPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                  placeholder="Leave blank for no lock"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] font-mono text-base tracking-[0.4em] text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
+                />
+              </div>
+              {addError && (
+                <p className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+                  {addError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex gap-2.5 mt-5">
+              <button
+                type="button"
+                onClick={() => setShowAddMember(false)}
+                className="flex-1 h-10 rounded-xl bg-slate-100 text-[#475569] text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={addBusy || !addName.trim()}
+                className="flex-1 h-10 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {addBusy ? "Adding…" : "Add Member"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

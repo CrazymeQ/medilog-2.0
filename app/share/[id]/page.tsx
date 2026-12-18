@@ -60,10 +60,13 @@ function ExpiredState() {
 
 export default async function SharePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ memberId?: string }>;
 }) {
   const { id } = await params;
+  const memberId = (await searchParams)?.memberId?.trim() || null;
 
   const isDemo = id === DEMO_PATIENT.id;
 
@@ -95,7 +98,7 @@ export default async function SharePage({
     patientAge = user.age;
     patientSex = user.sex;
     patientConditions = user.medical_conditions;
-    documents = await getDocumentsForUser(link.user_id);
+    documents = await getDocumentsForUser(link.user_id, memberId);
   }
 
   // Active medications: dedupe by name, keep the most recent occurrence.

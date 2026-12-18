@@ -57,6 +57,7 @@ export async function POST(request: Request): Promise<Response> {
   // ---- 1. Parse the image from multipart form-data or JSON body ----
   let imageBase64: string | null = null;
   let mimeType: string | null = null;
+  let memberId: string | null = null;
 
   const contentType = request.headers.get("content-type") ?? "";
 
@@ -73,10 +74,15 @@ export async function POST(request: Request): Promise<Response> {
       const buffer = Buffer.from(await (file as File).arrayBuffer());
       imageBase64 = buffer.toString("base64");
       mimeType = (file as File).type || null;
+      const formMember = formData.get("memberId");
+      if (typeof formMember === "string" && formMember.trim()) {
+        memberId = formMember.trim();
+      }
     } else {
       const body = (await request.json().catch(() => null)) as {
         imageBase64?: string;
         mimeType?: string;
+        memberId?: string;
       } | null;
       if (!body || !body.imageBase64) {
         return jsonError(
@@ -86,6 +92,9 @@ export async function POST(request: Request): Promise<Response> {
       }
       imageBase64 = body.imageBase64;
       mimeType = body.mimeType ?? null;
+      if (typeof body.memberId === "string" && body.memberId.trim()) {
+        memberId = body.memberId.trim();
+      }
     }
   } catch {
     return jsonError(400, "Could not read the request body.");
@@ -117,7 +126,7 @@ export async function POST(request: Request): Promise<Response> {
   for (const model of MODELS) {
     try {
       const output = await runExtraction(ai, model, imageData, mimeType);
-      return new Response(JSON.stringify(output), {
+      return new Response(JSON.stringify({ ...output, member_id: memberId }), {
         status: 200,
         headers: {
           "content-type": "application/json",

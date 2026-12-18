@@ -35,6 +35,7 @@ export interface Medication {
   takenAt?: string | null;
   notes?: string | null;
   verificationStatus?: string | null;
+  memberId?: string | null;
 }
 
 export interface LabResult {
@@ -46,6 +47,7 @@ export interface LabResult {
   referenceRange: string | null;
   status: LabStatus | null;
   testDate: string | null; // YYYY-MM-DD
+  memberId?: string | null;
 }
 
 export interface Document {
@@ -63,6 +65,7 @@ export interface Document {
   source: RecordSource;
   createdAt: string;
   userId?: string | null;
+  memberId?: string | null;
   b2ObjectKey?: string | null;
   fileMimeType?: string | null;
   verificationStatus?: string | null;
@@ -110,6 +113,7 @@ export interface NewRecord {
   confidenceNote?: string | null;
   source: Exclude<RecordSource, "seed">;
   userId?: string | null;
+  memberId?: string | null;
   b2ObjectKey?: string | null;
   fileMimeType?: string | null;
   verificationStatus?: string | null;

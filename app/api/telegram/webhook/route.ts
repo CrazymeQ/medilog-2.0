@@ -6,6 +6,7 @@ import {
   updateDocumentFile,
 } from "@/lib/data";
 import { computeVerificationStatus } from "@/lib/verification";
+import { resolveMemberForUser } from "@/lib/family";
 import { getB2PresignedUrl, downloadFromB2, isB2Configured, uploadToB2 } from "@/lib/b2";
 import { hashPassword, verifyPassword } from "@/lib/auth";
 import {
@@ -82,6 +83,7 @@ interface TelegramMessage {
   chat: TelegramChat;
   from?: TelegramFrom;
   text?: string;
+  caption?: string;
   photo?: TelegramPhoto[];
   document?: TelegramDocument;
 }
@@ -250,11 +252,23 @@ function formatSummary(
   return lines.join("\n");
 }
 
+function memberHintFromCaption(caption?: string): string | undefined {
+  const text = caption?.trim();
+  if (!text) return undefined;
+  // Supports "#Papa" hashtag or "Papa:" / "Papa -" prefix (case-insensitive).
+  const hash = /(?:^|\s)#([A-Za-z][\w.-]{0,40})/.exec(text);
+  if (hash) return hash[1];
+  const prefix = /^([A-Za-z][\w.-]{0,40})\s*[:\-–—]/.exec(text);
+  if (prefix) return prefix[1];
+  return undefined;
+}
+
 function extractPendingAction(
   message: TelegramMessage,
 ): TelegramPendingAction | null {
-  const text = message.text?.trim() ?? "";
+  const text = message.text?.trim() ?? message.caption?.trim() ?? "";
   const command = text.split(/\s+/)[0]?.toLowerCase();
+  const memberHint = memberHintFromCaption(message.caption);
 
   if (command === "/share") return { type: "share" };
 
@@ -262,7 +276,12 @@ function extractPendingAction(
     const largest = message.photo.reduce((acc, p) =>
       p.width * p.height > acc.width * acc.height ? p : acc,
     );
-    return { type: "document", fileId: largest.file_id, mimeType: "image/jpeg" };
+    return {
+      type: "document",
+      fileId: largest.file_id,
+      mimeType: "image/jpeg",
+      memberHint,
+    };
   }
 
   if (message.document && message.document.mime_type) {
@@ -272,6 +291,7 @@ function extractPendingAction(
         type: "document",
         fileId: message.document.file_id,
         mimeType: mime,
+        memberHint,
       };
     }
   }
@@ -1819,6 +1839,7 @@ async function runPendingAction(
       pending.fileId,
       pending.mimeType,
       userName,
+      pending.memberHint,
     );
     return;
   }
@@ -1857,7 +1878,20 @@ async function processDocument(
   fileId: string,
   mimeType: string,
   userName?: string,
+  memberHint?: string,
 ): Promise<void> {
+  // 0) Resolve which family member this document belongs to.
+  //    Caption "#Papa" / "Papa:" picks a family member; otherwise the
+  //    user's default Self member is used (and auto-created if missing).
+  const member = await resolveMemberForUser(userId, null, memberHint);
+  if (memberHint && member) {
+    console.log("[MediLog] telegram document member:", {
+      hint: memberHint,
+      memberId: member.id,
+      memberName: member.name,
+    });
+  }
+
   // 1) Download from Telegram first.
   const fileRes = await telegramGetFile(token, fileId);
   if (!fileRes.ok || !fileRes.result?.file_path) {
@@ -1883,6 +1917,7 @@ async function processDocument(
     confidenceNote: "Pending AI extraction",
     source: "telegram",
     userId,
+    memberId: member?.id ?? null,
     fileMimeType: mimeType,
     verificationStatus: "unverified",
     medications: [],
@@ -1975,7 +2010,7 @@ async function processDocument(
   await telegramSendMessage(
     token,
     chatId,
-    formatSummary(document, verificationStatus, userName),
+    formatSummary(document, verificationStatus, member?.name ?? userName),
   );
 }
 

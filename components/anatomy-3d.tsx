@@ -9,12 +9,14 @@ type CameraPreset = "front" | "back" | "left" | "right";
 
 interface Anatomy3DProps {
   activeOrgan: OrganKey | null;
+  availableOrgans?: OrganKey[] | null;
   onSelectOrgan: (key: OrganKey | null) => void;
   onResetFilters: () => void;
 }
 
 export default function Anatomy3D({
   activeOrgan,
+  availableOrgans,
   onSelectOrgan,
   onResetFilters,
 }: Anatomy3DProps) {
@@ -23,6 +25,7 @@ export default function Anatomy3D({
   const angleReadoutRef = useRef<HTMLDivElement | null>(null);
 
   const activeOrganRef = useRef<OrganKey | null>(activeOrgan);
+  const availableRef = useRef<Set<OrganKey> | null>(null);
   const onSelectRef = useRef(onSelectOrgan);
   const [layer, setLayer] = useState<AnatomyLayer>("surface");
   const [autoRotate, setAutoRotate] = useState(false);
@@ -30,6 +33,13 @@ export default function Anatomy3D({
   useEffect(() => {
     activeOrganRef.current = activeOrgan;
   }, [activeOrgan]);
+  useEffect(() => {
+    availableRef.current =
+      availableOrgans && availableOrgans.length > 0
+        ? new Set(availableOrgans)
+        : null;
+    engine.current?.refresh?.();
+  }, [availableOrgans]);
   useEffect(() => {
     onSelectRef.current = onSelectOrgan;
   }, [onSelectOrgan]);
@@ -64,6 +74,7 @@ export default function Anatomy3D({
       autoRotate: boolean;
       hovered: OrganKey | null;
     };
+    refresh?: () => void;
     cleanup: () => void;
   } | null>(null);
 
@@ -547,13 +558,23 @@ export default function Anatomy3D({
     function updateHighlights() {
       const active = activeOrganRef.current;
       const hovered = state.hovered;
+      const avail = availableRef.current;
       (Object.keys(organMeshes) as OrganKey[]).forEach((key) => {
         const isSel = active === key;
         const isHov = hovered === key;
+        const isAvailable = !avail || avail.has(key);
         const dimOthers = Boolean(active) && !isSel;
         (organMeshes[key] ?? []).forEach((mesh) => {
           const mat = mesh.material as THREE.MeshPhysicalMaterial | undefined;
           if (!mat) return;
+          if (!isAvailable) {
+            // No records for this organ under the active family member.
+            mat.emissive = new THREE.Color(0x000000);
+            mat.emissiveIntensity = 0;
+            mat.opacity = 0.12;
+            mat.transparent = true;
+            return;
+          }
           if (isSel) {
             mat.emissive = new THREE.Color(ORGAN_META[key].color);
             mat.emissiveIntensity = 0.55;
@@ -578,7 +599,9 @@ export default function Anatomy3D({
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
       const all: THREE.Mesh[] = [];
+      const avail = availableRef.current;
       (Object.keys(organMeshes) as OrganKey[]).forEach((key) => {
+        if (avail && !avail.has(key)) return;
         all.push(...(organMeshes[key] ?? []));
       });
       const hits = raycaster.intersectObjects(all, false);
@@ -629,6 +652,7 @@ export default function Anatomy3D({
     function updateCallouts() {
       const w = renderer.domElement.clientWidth;
       const h = renderer.domElement.clientHeight;
+      const avail = availableRef.current;
       (Object.keys(organAnchors) as OrganKey[]).forEach((key) => {
         const el = calloutEls[key];
         const anchor = organAnchors[key];
@@ -642,6 +666,16 @@ export default function Anatomy3D({
         const toCam = camera.position.clone().sub(anchor).normalize();
         const outward = new THREE.Vector3(anchor.x, 0, anchor.z).normalize();
         const facing = outward.lengthSq() > 0.001 ? outward.dot(toCam) : 1;
+        const isAvailable = !avail || avail.has(key);
+        if (!isAvailable) {
+          el.style.opacity = "0.18";
+          el.style.pointerEvents = "none";
+          el.style.borderColor = "#E2E8F0";
+          el.style.backgroundColor = "rgba(255,255,255,0.6)";
+          el.style.zIndex = "5";
+          return;
+        }
+        el.style.pointerEvents = "auto";
         const isSelected = activeOrganRef.current === key;
         if (isSelected) {
           el.style.opacity = "1";
@@ -736,6 +770,7 @@ export default function Anatomy3D({
       raycaster,
       pointer,
       state,
+      refresh: updateHighlights,
       cleanup: () => {
         disposed = true;
         cancelAnimationFrame(rafId);
