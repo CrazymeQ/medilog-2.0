@@ -7,7 +7,23 @@ const config: Config = {
     "./lib/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
-    extend: {},
+    extend: {
+      fontFamily: {
+        display: ['"Plus Jakarta Sans"', "system-ui", "sans-serif"],
+        sans: ["Inter", "system-ui", "sans-serif"],
+        mono: ['"JetBrains Mono"', "ui-monospace", "monospace"],
+      },
+      colors: {
+        clinical: {
+          deep: "#0B4F4A",
+          teal: "#0F766E",
+          hover: "#0D655E",
+          tint: "#F0FDFA",
+          tint2: "#CCFBF1",
+          canvas: "#F5F7F8",
+        },
+      },
+    },
   },
   plugins: [],
 };
