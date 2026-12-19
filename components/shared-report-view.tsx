@@ -45,10 +45,19 @@ export function SharedReportView({
     return list;
   }, [documents]);
 
-  const flaggedLabs = useMemo(
-    () => allLabs.filter((l) => ['high', 'low', 'borderline'].includes(l.computedStatus)),
-    [allLabs]
-  );
+  const flaggedLabs = useMemo(() => {
+    const flagged = allLabs.filter((l) => ['high', 'low', 'borderline'].includes(l.computedStatus));
+    const latestByTest = new Map<string, any>();
+    for (const lab of flagged) {
+      const key = String(lab.testName || lab.test_name || lab.name || '').trim().toLowerCase();
+      if (!key) continue;
+      const existing = latestByTest.get(key);
+      if (!existing || String(lab.docDate) > String(existing.docDate)) {
+        latestByTest.set(key, lab);
+      }
+    }
+    return Array.from(latestByTest.values());
+  }, [allLabs]);
 
   const activeMeds = useMemo(() => {
     const map = new Map<string, any>();
