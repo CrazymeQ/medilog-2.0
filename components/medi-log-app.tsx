@@ -31,6 +31,7 @@ import {
 import {
   buildVitalSeries,
   CATEGORY_META,
+  ORGAN_KEYS,
   ORGAN_META,
   toAtlasReport,
   type OrganKey,
@@ -62,6 +63,8 @@ import ManualMedModal from "./manual-med-modal";
 import LabTrendChart from "./lab-trend-chart";
 import VerificationBadge from "./verification-badge";
 import { AskVaultBar } from "./ask-vault-bar";
+import { MediLogMobile } from "./medi-log-mobile";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 
 type ViewId = "atlas" | "review" | "today" | "vitals" | "privacy";
 
@@ -153,6 +156,7 @@ export default function MediLogApp() {
   const [manualSaving, setManualSaving] = useState(false);
 
   const [view, setView] = useState<ViewId>("atlas");
+  const isMobile = useIsMobile();
   const [mobileReviewTab, setMobileReviewTab] = useState<"doc" | "fields">("fields");
   const [activeOrgan, setActiveOrgan] = useState<OrganKey | null>(null);
   const [activeCategory, setActiveCategory] = useState<ReportCategory | "all">("all");
@@ -834,6 +838,64 @@ export default function MediLogApp() {
   ];
 
   return (
+    <>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleFileSelected(file);
+          e.target.value = "";
+        }}
+      />
+
+      {isMobile && (
+        <MediLogMobile
+          members={members}
+          activeMemberId={activeMemberId}
+          activeMemberName={activeMemberName}
+          unlockedMemberIds={unlockedMemberIds}
+          onSelectMember={handleMemberClick}
+          onOpenAddMember={openAddMember}
+          onOpenUpload={() => fileInputRef.current?.click()}
+          onOpenShare={() => setShowShare(true)}
+          onExportExcel={() => {
+            exportToExcel(
+              activeMemberName,
+              memberDocuments,
+              memberMedications,
+              memberLabResults,
+            );
+            pushToast("Excel workbook exported", "success");
+          }}
+          onExportJson={() => {
+            exportToStructuredJson(
+              activeMemberName,
+              memberDocuments,
+              memberMedications,
+              memberLabResults,
+            );
+            pushToast("Structured JSON exported", "success");
+          }}
+          onSignOut={handleLogout}
+          documents={memberDocuments}
+          medications={memberMedications}
+          labResults={memberLabResults}
+          selectedOrgan={activeOrgan}
+          onSelectOrgan={(organ) => {
+            if (!organ) {
+              setActiveOrgan(null);
+            } else if ((ORGAN_KEYS as string[]).includes(organ)) {
+              setActiveOrgan(organ as OrganKey);
+            }
+          }}
+          onOpenReport={(doc) => setSelected(doc as Document)}
+        />
+      )}
+
+      {!isMobile && (
     <div className="min-h-screen flex flex-col bg-[#F5F7F8] text-[#0F172A] fade-in">
       {/* ===================== TOP GLASS HEADER ===================== */}
       <header className="sticky top-0 z-40 h-[60px] glass-header border-b border-[#E2E8F0] px-4 lg:px-6 flex items-center justify-between gap-3">
@@ -943,18 +1005,6 @@ export default function MediLogApp() {
           )}
         </div>
       </header>
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) handleFileSelected(file);
-          e.target.value = "";
-        }}
-      />
 
       {/* ===================== BODY ===================== */}
       <div className="flex-1 flex min-h-[calc(100vh-60px)]">
@@ -1989,6 +2039,9 @@ export default function MediLogApp() {
         ))}
       </nav>
 
+      </div>
+      )}
+
       {/* ===================== REPORT DRAWER ===================== */}
       {selectedReport && (
         <>
@@ -2555,7 +2608,7 @@ export default function MediLogApp() {
           </div>
         ))}
       </div>
-    </div>
+    </>
   );
 }
 
