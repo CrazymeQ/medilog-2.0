@@ -162,7 +162,10 @@ export default function Anatomy3D({
       powerPreference: "high-performance",
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, window.innerWidth < 640 ? 1.5 : 2),
+    );
+    renderer.domElement.style.touchAction = "pan-y";
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
@@ -524,7 +527,7 @@ export default function Anatomy3D({
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className =
-          "organ-callout glass-hud border border-[#E2E8F0] rounded-full px-2.5 py-1 shadow-sm flex items-center gap-1.5 text-[10px] font-semibold text-[#0F172A] hover:border-[#0F766E]";
+          "organ-callout glass-hud border border-[#E2E8F0] rounded-full px-2.5 py-1 shadow-sm hidden sm:flex items-center gap-1.5 text-[10px] font-semibold text-[#0F172A] hover:border-[#0F766E]";
         btn.innerHTML = `<span class="w-2 h-2 rounded-full shrink-0" style="background:${meta.color}"></span><span>${meta.label}</span>`;
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -809,11 +812,12 @@ export default function Anatomy3D({
   }, [activeOrgan]);
 
   return (
-    <div
-      id="anatomy-viewport"
-      ref={containerRef}
-      className="relative w-full flex-1 min-h-[470px] lg:min-h-[510px] rounded-2xl border border-[#E2E8F0] overflow-hidden select-none"
-    >
+    <>
+      <div
+        id="anatomy-viewport"
+        ref={containerRef}
+        className="relative w-full flex-1 h-[340px] sm:h-[460px] lg:h-[520px] rounded-2xl border border-[#E2E8F0] overflow-hidden select-none"
+      >
       <div
         id="organ-callouts-layer"
         ref={calloutsRef}
@@ -918,6 +922,45 @@ export default function Anatomy3D({
       <div className="hidden sm:flex absolute bottom-3 right-3 z-20 glass-hud border border-[#E2E8F0] rounded-xl px-2.5 py-1 text-[10px] text-[#64748B] items-center gap-1.5 pointer-events-none">
         <span>Drag 360° to rotate · Click any organ</span>
       </div>
-    </div>
+      </div>
+
+      <div className="flex sm:hidden items-center gap-1.5 overflow-x-auto no-scrollbar pt-2.5 pb-1">
+        <button
+          type="button"
+          onClick={() => onSelectOrgan?.(null)}
+          className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition ${
+            !activeOrgan
+              ? "bg-[#0F766E] text-white border-[#0F766E]"
+              : "bg-white text-slate-600 border-slate-200"
+          }`}
+        >
+          All Body
+        </button>
+        {ORGAN_KEYS.map((organ) => {
+          const isAvailable =
+            !availableOrgans ||
+            availableOrgans.length === 0 ||
+            availableOrgans.includes(organ);
+          const active = activeOrgan === organ;
+          return (
+            <button
+              key={organ}
+              type="button"
+              disabled={!isAvailable}
+              onClick={() => onSelectOrgan?.(active ? null : organ)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition ${
+                active
+                  ? "bg-[#0F766E] text-white border-[#0F766E]"
+                  : isAvailable
+                    ? "bg-white text-slate-700 border-slate-200"
+                    : "bg-slate-50 text-slate-300 border-slate-100 cursor-not-allowed"
+              }`}
+            >
+              {ORGAN_META[organ].label}
+            </button>
+          );
+        })}
+      </div>
+    </>
   );
 }

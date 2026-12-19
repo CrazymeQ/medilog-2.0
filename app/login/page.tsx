@@ -76,7 +76,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen grid lg:grid-cols-12 bg-[#F6F8F9] text-[#0F172A]">
+    <div className="min-h-[100dvh] grid lg:grid-cols-12 bg-[#F6F8F9] text-[#0F172A]">
       {/* Left Brand & Trust Column */}
       <div className="hidden lg:flex lg:col-span-5 bg-[#0B4F4A] text-white p-12 flex-col justify-between relative overflow-hidden">
         <div className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-teal-400/10 blur-3xl pointer-events-none" />
@@ -123,7 +123,7 @@ export default function LoginPage() {
       </div>
 
       {/* Right Auth Form Column */}
-      <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12">
+      <div className="lg:col-span-7 flex items-center justify-center p-4 sm:p-12">
         <div className="w-full max-w-[440px]">
           {/* Mobile Logo */}
           <div className="flex lg:hidden items-center gap-2.5 mb-8">
@@ -131,7 +131,7 @@ export default function LoginPage() {
             <span className="font-display font-bold text-xl text-slate-900">MediLog</span>
           </div>
 
-          <div className="bg-white rounded-3xl p-8 sm:p-10 border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-8px_rgba(15,23,42,0.06)]">
+          <div className="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-8px_rgba(15,23,42,0.06)]">
             <div className="mb-6">
               <h2 className="font-display text-2xl font-bold text-slate-900 tracking-tight">Welcome back</h2>
               <p className="text-sm text-slate-500 mt-1">Sign in with your account or your shared Family ID.</p>

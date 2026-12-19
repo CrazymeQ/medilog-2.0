@@ -321,7 +321,30 @@ export function SharedReportView({
                 )}
 
                 {labs.length > 0 && (
-                  <div className="overflow-x-auto mb-4">
+                  <>
+                    <div className="sm:hidden divide-y divide-slate-100 mb-4 border border-slate-100 rounded-2xl px-3">
+                      {labs.map((l: any, i: number) => {
+                        const st =
+                          l.status && ['normal', 'borderline', 'high', 'low'].includes(String(l.status).toLowerCase())
+                            ? String(l.status).toLowerCase()
+                            : evaluateLabStatus(l.value, l.refLow ?? l.ref_low, l.refHigh ?? l.ref_high);
+                        return (
+                          <div key={i} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-800 truncate">{l.testName || l.test_name || l.name}</p>
+                              <p className="text-[11px] text-slate-400 tabular">Ref: {l.referenceRange || l.reference_range || '—'}</p>
+                            </div>
+                            <div className="text-right tabular shrink-0">
+                              <p className="font-semibold text-slate-900">{l.value} {l.unit || ''}</p>
+                              <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${getLabBadgeClasses(st as any)}`}>
+                                {st}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="hidden sm:block overflow-x-auto mb-4">
                     <table className="w-full text-left text-xs border-collapse">
                       <thead>
                         <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-400">
@@ -353,6 +376,7 @@ export function SharedReportView({
                       </tbody>
                     </table>
                   </div>
+                  </>
                 )}
 
                 {meds.length > 0 && (

@@ -153,6 +153,7 @@ export default function MediLogApp() {
   const [manualSaving, setManualSaving] = useState(false);
 
   const [view, setView] = useState<ViewId>("atlas");
+  const [mobileReviewTab, setMobileReviewTab] = useState<"doc" | "fields">("fields");
   const [activeOrgan, setActiveOrgan] = useState<OrganKey | null>(null);
   const [activeCategory, setActiveCategory] = useState<ReportCategory | "all">("all");
   const [activeDate, setActiveDate] = useState<string | null>(null);
@@ -855,7 +856,7 @@ export default function MediLogApp() {
           </span>
         </div>
 
-        <div className="flex items-center gap-1 bg-[#F1F5F9] p-1 rounded-full border border-[#E2E8F0]/80 shrink-0 max-w-[46vw] overflow-x-auto">
+        <div className="flex items-center gap-1 bg-[#F1F5F9] p-1 rounded-full border border-[#E2E8F0]/80 shrink-0 overflow-x-auto no-scrollbar max-w-[58vw] sm:max-w-none">
           {members.length > 0 ? (
             members.map((member) => {
               const isActive = member.id === activeMemberId;
@@ -1006,7 +1007,7 @@ export default function MediLogApp() {
         </aside>
 
         {/* MAIN */}
-        <main className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0">
+        <main className="flex-1 flex flex-col min-w-0 pb-24 lg:pb-8">
           {/* Disclaimer strip */}
           <div className="bg-[#F8FAFC] border-b border-[#E2E8F0] px-4 lg:px-6 py-2 flex items-center gap-2.5 text-[11px] text-[#64748B]">
             <ShieldCheck className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
@@ -1252,8 +1253,37 @@ export default function MediLogApp() {
                     </span>
                   </div>
 
+                  <div className="flex lg:hidden bg-slate-100 p-1 rounded-xl mb-4">
+                    <button
+                      type="button"
+                      onClick={() => setMobileReviewTab("doc")}
+                      className={`flex-1 h-9 rounded-lg text-xs font-semibold transition ${
+                        mobileReviewTab === "doc"
+                          ? "bg-white text-slate-900 shadow-sm"
+                          : "text-slate-500"
+                      }`}
+                    >
+                      Original Document
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMobileReviewTab("fields")}
+                      className={`flex-1 h-9 rounded-lg text-xs font-semibold transition ${
+                        mobileReviewTab === "fields"
+                          ? "bg-white text-slate-900 shadow-sm"
+                          : "text-slate-500"
+                      }`}
+                    >
+                      Verify Fields
+                    </button>
+                  </div>
+
                   <div className="grid lg:grid-cols-12 gap-6 items-start">
-                    <div className="lg:col-span-6 bg-white rounded-3xl border border-[#E2E8F0] card-shadow p-5 flex flex-col">
+                    <div
+                      className={`lg:col-span-6 bg-white rounded-3xl border border-[#E2E8F0] card-shadow p-5 flex-col ${
+                        mobileReviewTab === "doc" ? "flex" : "hidden lg:flex"
+                      }`}
+                    >
                       <div className="flex items-center justify-between mb-3 pb-3 border-b border-[#E2E8F0]">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-semibold text-[#0F172A]">
@@ -1301,7 +1331,11 @@ export default function MediLogApp() {
                       </div>
                     </div>
 
-                    <div className="lg:col-span-6 bg-white rounded-3xl border border-[#E2E8F0] card-shadow p-6 flex flex-col gap-5">
+                    <div
+                      className={`lg:col-span-6 bg-white rounded-3xl border border-[#E2E8F0] card-shadow p-6 flex-col gap-5 ${
+                        mobileReviewTab === "fields" ? "flex" : "hidden lg:flex"
+                      }`}
+                    >
                       {draft ? (
                         <>
                           <div>
@@ -1927,7 +1961,7 @@ export default function MediLogApp() {
       </div>
 
       {/* ===================== MOBILE BOTTOM NAV ===================== */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#E2E8F0] px-2 py-1.5 flex items-center justify-around">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#E2E8F0] px-2 py-1.5 pb-safe flex items-center justify-around">
         {navItems.map((item) => (
           <button
             key={item.id}
@@ -1960,9 +1994,9 @@ export default function MediLogApp() {
         <>
           <div
             onClick={() => setSelected(null)}
-            className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm"
           />
-          <aside className="fixed top-0 right-0 z-50 h-full w-full max-w-[480px] bg-white shadow-2xl border-l border-[#E2E8F0] drawer-panel flex flex-col">
+          <aside className="fixed top-0 right-0 z-50 h-full w-full sm:max-w-[480px] bg-white shadow-2xl border-l border-[#E2E8F0] drawer-panel flex flex-col">
             <div className="p-5 border-b border-[#E2E8F0] flex items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2 mb-1">
@@ -2344,10 +2378,10 @@ export default function MediLogApp() {
 
       {/* ===================== FAMILY PIN MODAL ===================== */}
       {pinTarget && (
-        <div className="fixed inset-0 z-[70] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleVerifyPin}
-            className="bg-white rounded-3xl p-6 w-full max-w-xs card-shadow border border-[#E2E8F0] text-center fade-in"
+            className="w-full sm:max-w-xs bg-white rounded-t-3xl sm:rounded-3xl p-6 card-shadow border border-[#E2E8F0] text-center fade-in max-h-[90dvh] overflow-y-auto pb-safe"
           >
             <div className="mx-auto w-10 h-10 rounded-xl bg-[#F0FDFA] border border-[#CCFBF1] text-[#0F766E] flex items-center justify-center">
               <Lock className="w-5 h-5" />
@@ -2392,14 +2426,14 @@ export default function MediLogApp() {
       {/* ===================== ADD FAMILY MEMBER MODAL ===================== */}
       {showAddMember && (
         <div
-          className="fixed inset-0 z-[70] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowAddMember(false);
           }}
         >
           <form
             onSubmit={handleAddMember}
-            className="bg-white rounded-3xl p-6 w-full max-w-md card-shadow border border-[#E2E8F0] fade-in"
+            className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-6 card-shadow border border-[#E2E8F0] fade-in max-h-[90dvh] overflow-y-auto pb-safe"
           >
             <div className="flex items-start justify-between gap-3 mb-4">
               <div>
