@@ -1213,14 +1213,23 @@ export default function MediLogApp() {
                   </div>
 
                   <AtlasTimeline
-                    reports={reports}
+                    reports={reports.map((r) => ({
+                      ...r,
+                      memberId: r.document.memberId ?? null,
+                    }))}
                     activeMemberId={activeMemberId}
-                    activeDate={activeDate}
-                    activeOrgan={activeOrgan}
-                    activeCategory={activeCategory}
-                    onSelectDate={handleSelectDate}
-                    onCategory={setActiveCategory}
-                    onClearDate={() => setActiveDate(null)}
+                    selectedDate={activeDate}
+                    selectedReportId={selected?.id ?? null}
+                    onSelectDate={(date) => {
+                      setActiveDate(date);
+                      if (!date) return;
+                      const match = reports.find((r) => r.date === date);
+                      if (match) setActiveOrgan(match.organ);
+                    }}
+                    onSelectReport={(report) => {
+                      const doc = (report as { document?: Document } | null)?.document;
+                      if (doc) setSelected(doc);
+                    }}
                   />
                 </section>
               )}
