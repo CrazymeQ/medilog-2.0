@@ -64,6 +64,7 @@ import LabTrendChart from "./lab-trend-chart";
 import VerificationBadge from "./verification-badge";
 import { AskVaultBar } from "./ask-vault-bar";
 import { MediLogMobile } from "./medi-log-mobile";
+import { HealthInsightsPanel } from "./health-insights-panel";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 
 type ViewId = "atlas" | "review" | "today" | "vitals" | "privacy";
@@ -1849,6 +1850,13 @@ export default function MediLogApp() {
                       </div>
                     </div>
                   )}
+
+                  <HealthInsightsPanel
+                    memberName={activeMember?.name || "Self"}
+                    documents={memberDocuments}
+                    labResults={memberLabResults}
+                    medications={memberMedications}
+                  />
                 </section>
               )}
 
