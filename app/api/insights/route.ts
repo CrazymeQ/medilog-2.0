@@ -68,6 +68,27 @@ REQUIRED JSON SCHEMA:
       "reason": "Why this retest is suggested",
       "urgency": "soon" | "routine"
     }
+  ],
+  "positiveBrief": {
+    "headline": "Warm, encouraging 6-10 word headline",
+    "narrative": "2-3 warm, positive sentences: celebrate normal/improving markers with exact values, then gently remind the user to get the relevant organ checked based on their past reports.",
+    "watchOrganLabel": "Human-friendly organ name to inspect (e.g. 'Heart & Blood' or 'Kidneys')",
+    "watchOrganKey": "brain" | "heart" | "lungs" | "liver_gi" | "kidneys" | "msk" | "blood" | null,
+    "trendTag": "Short pill tag e.g. 'HbA1c 5.4% → 6.6% · 3 reports'",
+    "sparkline": {
+      "label": "Metric name & unit e.g. 'HbA1c Trend (%)'",
+      "color": "#DC2626" | "#D97706" | "#0F766E" | "#059669",
+      "points": [ { "x": "2017", "y": 5.4 }, { "x": "2023", "y": 6.1 }, { "x": "2026", "y": 6.6 } ]
+    }
+  },
+  "improvementFacts": [
+    {
+      "organLabel": "Uppercase short label e.g. 'HEART HEALTH'",
+      "organKey": "brain" | "heart" | "lungs" | "liver_gi" | "kidneys" | "msk" | "blood",
+      "impactHook": "Short evidence-backed metric e.g. '8,000–10,000 steps/day'",
+      "fact": "1-2 sentences sharing a realistic, evidence-based insight relevant to a watch trend in their latest reports.",
+      "suggestedAction": "Concrete exercise or lifestyle habit to add this week"
+    }
   ]
 }
 

@@ -10,6 +10,7 @@ type CameraPreset = "front" | "back" | "left" | "right";
 interface Anatomy3DProps {
   activeOrgan: OrganKey | null;
   availableOrgans?: OrganKey[] | null;
+  className?: string;
   onSelectOrgan: (key: OrganKey | null) => void;
   onResetFilters: () => void;
 }
@@ -17,6 +18,7 @@ interface Anatomy3DProps {
 export default function Anatomy3D({
   activeOrgan,
   availableOrgans,
+  className,
   onSelectOrgan,
   onResetFilters,
 }: Anatomy3DProps) {
@@ -816,7 +818,9 @@ export default function Anatomy3D({
       <div
         id="anatomy-viewport"
         ref={containerRef}
-        className="relative w-full flex-1 h-[340px] sm:h-[460px] lg:h-[520px] rounded-2xl border border-[#E2E8F0] overflow-hidden select-none"
+        className={`relative w-full flex-1 rounded-2xl border border-[#E2E8F0] overflow-hidden select-none ${
+          className ?? "h-[340px] sm:h-[460px] lg:h-[520px]"
+        }`}
       >
       <div
         id="organ-callouts-layer"

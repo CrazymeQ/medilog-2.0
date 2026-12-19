@@ -65,6 +65,7 @@ import VerificationBadge from "./verification-badge";
 import { AskVaultBar } from "./ask-vault-bar";
 import { MediLogMobile } from "./medi-log-mobile";
 import { HealthInsightsPanel } from "./health-insights-panel";
+import HomeCommandPanel from "./home-command-panel";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 
 type ViewId = "atlas" | "review" | "today" | "vitals" | "privacy";
@@ -831,11 +832,11 @@ export default function MediLogApp() {
 
   // Left sidebar nav definition.
   const navItems: { id: ViewId; label: string; icon: React.ReactNode }[] = [
-    { id: "atlas", label: "Health Atlas", icon: <User className="w-4 h-4" /> },
-    { id: "review", label: "Review Upload", icon: <FileText className="w-4 h-4" /> },
-    { id: "today", label: "Today & Meds", icon: <Pill className="w-4 h-4" /> },
-    { id: "vitals", label: "Vitals & Trends", icon: <Activity className="w-4 h-4" /> },
-    { id: "privacy", label: "Privacy & DPDP", icon: <ShieldCheck className="w-4 h-4" /> },
+    { id: "atlas", label: "Home", icon: <User className="w-4 h-4" /> },
+    { id: "review", label: "Reports", icon: <FileText className="w-4 h-4" /> },
+    { id: "today", label: "Meds", icon: <Pill className="w-4 h-4" /> },
+    { id: "vitals", label: "Vitals", icon: <Activity className="w-4 h-4" /> },
+    { id: "privacy", label: "Privacy", icon: <ShieldCheck className="w-4 h-4" /> },
   ];
 
   return (
@@ -899,27 +900,47 @@ export default function MediLogApp() {
       {!isMobile && (
     <div className="min-h-screen flex flex-col bg-[#F5F7F8] text-[#0F172A] fade-in">
       {/* ===================== TOP GLASS HEADER ===================== */}
-      <header className="sticky top-0 z-40 h-[60px] glass-header border-b border-[#E2E8F0] px-4 lg:px-6 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur border-b border-slate-200/80 px-6 flex items-center justify-between gap-4">
+        <div className="flex items-center min-w-0 shrink-0">
           <button
             type="button"
             onClick={() => setView("atlas")}
-            className="flex items-center gap-2.5 group focus:outline-none shrink-0"
+            className="flex items-center gap-2.5 shrink-0 focus:outline-none group"
           >
-            <div className="w-8 h-8 rounded-lg bg-[#0B4F4A] group-hover:bg-[#0F766E] text-white flex items-center justify-center transition shadow-sm">
-              <HeartPulse className="w-4 h-4 text-teal-100" />
+            <div className="w-9 h-9 rounded-xl bg-[#0F766E] group-hover:bg-[#0D655E] text-white flex items-center justify-center font-display font-extrabold text-sm shadow-sm shrink-0">
+              M
             </div>
-            <span className="font-display font-bold text-[17px] tracking-tight text-[#0F172A]">
-              MediLog
-            </span>
+            <div className="leading-tight whitespace-nowrap">
+              <span className="font-display font-extrabold text-[15px] tracking-tight text-slate-900 block">
+                MediLog 2.0
+              </span>
+              <span className="inline-block font-mono text-[10px] font-semibold text-[#0F766E] bg-teal-50 border border-teal-200/80 px-1.5 rounded">
+                {currentUser?.user_id ?? "DEMO"}
+              </span>
+            </div>
           </button>
-          <span className="hidden sm:inline text-[#CBD5E1]">/</span>
-          <span className="hidden sm:inline text-xs font-semibold text-[#475569] truncate">
-            {VIEW_TITLES[view]}
-          </span>
+
+          <nav aria-label="Primary navigation" className="ml-4 pl-4 border-l border-slate-200 shrink-0">
+            <div className="bg-slate-100/90 p-1 rounded-full inline-flex items-center gap-1">
+              {navItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setView(item.id)}
+                  className={`h-8 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center justify-center transition ${
+                    view === item.id
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </nav>
         </div>
 
-        <div className="flex items-center gap-1 bg-[#F1F5F9] p-1 rounded-full border border-[#E2E8F0]/80 shrink-0 overflow-x-auto no-scrollbar max-w-[58vw] sm:max-w-none">
+        <div className="flex items-center gap-1.5 bg-[#F1F5F9] p-1 rounded-full border border-[#E2E8F0]/80 shrink-0 overflow-x-auto no-scrollbar max-w-[58vw] sm:max-w-none">
           {members.length > 0 ? (
             members.map((member) => {
               const isActive = member.id === activeMemberId;
@@ -930,25 +951,20 @@ export default function MediLogApp() {
                   type="button"
                   onClick={() => handleMemberClick(member)}
                   title={`${member.name}${member.relation ? ` · ${member.relation}` : ""}`}
-                  className={`px-3.5 py-1 rounded-full text-xs transition flex items-center gap-1.5 whitespace-nowrap ${
+                  className={`h-9 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 transition ${
                     isActive
-                      ? "font-semibold bg-white text-[#0F172A] shadow-sm"
-                      : "font-medium text-[#475569] hover:text-[#0F172A]"
+                      ? "bg-[#0B4F4A] text-white shadow-sm"
+                      : "bg-slate-100/90 hover:bg-slate-200/70 text-slate-600"
                   }`}
                 >
-                  <span
-                    className={`w-2 h-2 rounded-full ${isActive ? "bg-[#059669]" : "bg-[#94A3B8]"}`}
-                  />
                   <span className="max-w-[90px] truncate">{member.name}</span>
-                  {locked && <Lock className="w-3 h-3 text-[#94A3B8]" />}
+                  {locked && <span className="text-[11px] opacity-75">🔒</span>}
                 </button>
               );
             })
           ) : (
-            <span className="px-3.5 py-1 rounded-full text-xs font-semibold bg-white text-[#0F172A] shadow-sm transition flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#059669]" />
-              <span className="hidden sm:inline max-w-[150px] truncate">{patientName}</span>
-              <span className="sm:hidden">{currentUser ? "Self" : "Demo"}</span>
+            <span className="h-9 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 bg-[#0B4F4A] text-white shadow-sm">
+              <span>{patientName}</span>
             </span>
           )}
           {currentUser && (
@@ -956,24 +972,25 @@ export default function MediLogApp() {
               type="button"
               onClick={openAddMember}
               title="Add family member"
-              className="px-2.5 py-1 rounded-full text-xs font-semibold text-[#0F766E] hover:bg-white transition flex items-center gap-0.5 whitespace-nowrap"
+              className="h-9 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 border border-dashed border-[#0F766E]/60 text-[#0F766E] hover:bg-teal-50/70 transition"
             >
-              <Plus className="w-3 h-3" />
-              Add
+              <span>+ Family</span>
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="h-6 w-px bg-slate-200 mx-1 shrink-0" />
+
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            title="Global Search (⌘K)"
-            className="hidden md:flex items-center gap-2 h-9 px-3 rounded-xl bg-[#F8FAFC] hover:bg-slate-100 border border-[#E2E8F0] text-xs text-[#64748B] transition"
+            title="Ask Vault (⌘K)"
+            className="h-9 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200/90 text-slate-700 transition"
           >
-            <Search className="w-3.5 h-3.5 text-[#94A3B8]" />
-            <span>Search vault...</span>
-            <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white border border-[#E2E8F0] text-[#64748B]">
+            <Search className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
+            <span>Ask Vault</span>
+            <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-semibold text-slate-400 leading-none">
               ⌘K
             </kbd>
           </button>
@@ -981,10 +998,18 @@ export default function MediLogApp() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="h-9 px-3.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-semibold transition shadow-sm flex items-center gap-1.5"
+            className="h-9 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 bg-[#0F766E] hover:bg-[#0D655E] text-white shadow-sm transition"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Upload Report</span>
+            <span>+ Upload</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowShare(true)}
+            className="h-9 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 transition"
+          >
+            <Share2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            <span>Doctor Share</span>
           </button>
 
           {currentUser ? (
@@ -992,14 +1017,14 @@ export default function MediLogApp() {
               type="button"
               onClick={handleLogout}
               title="Sign out"
-              className="h-9 px-2.5 rounded-xl text-xs font-medium text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 transition"
+              className="h-9 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 transition"
             >
               Sign out
             </button>
           ) : (
             <Link
               href="/login"
-              className="h-9 px-2.5 rounded-xl text-xs font-medium text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 transition flex items-center"
+              className="h-9 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 transition"
             >
               Sign in
             </Link>
@@ -1096,18 +1121,30 @@ export default function MediLogApp() {
             <>
               {/* ===================== VIEW: ATLAS ===================== */}
               {view === "atlas" && (
-                <section className="flex-1 flex flex-col justify-between fade-in">
-                  <div className="px-4 lg:px-5 pt-4 max-w-[1460px] w-full mx-auto">
-                    <AskVaultBar
-                      memberName={activeMemberName}
-                      documents={memberDocuments}
-                      medications={memberMedications}
-                      labResults={memberLabResults}
-                    />
-                  </div>
-                  <div className="p-4 lg:p-5 max-w-[1460px] w-full mx-auto flex-1 grid lg:grid-cols-12 gap-5 items-stretch">
-                    <div className="lg:col-span-6 bg-white rounded-3xl border border-[#E2E8F0] card-shadow p-3.5 flex flex-col">
+                <section className="fade-in w-full max-w-[1440px] mx-auto px-6 py-5 grid grid-cols-12 gap-5 items-start">
+                  {/* LEFT COLUMN (5/12, Sticky Full-Height): 3D ANATOMY ATLAS */}
+                  <section className="col-span-5 sticky top-[84px] h-[calc(100vh-108px)] min-h-[680px] bg-white rounded-3xl border border-slate-200/80 shadow-sm flex flex-col overflow-hidden relative">
+                    <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-2 shrink-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <h2 className="font-display font-bold text-sm text-slate-900">3D Anatomy Atlas</h2>
+                        <span className="px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200/80 text-[#0F766E] text-[10px] font-semibold whitespace-nowrap">
+                          {activeOrgan ? ORGAN_META[activeOrgan].label : "All Systems"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveOrgan(null);
+                          setActiveDate(null);
+                        }}
+                        className="h-7 px-2.5 rounded-full bg-white/90 hover:bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-600 transition shrink-0"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                    <div className="px-3 pb-3 flex-1 min-h-0 flex flex-col">
                       <Anatomy3D
+                        className="h-full min-h-0"
                         activeOrgan={activeOrgan}
                         availableOrgans={availableOrgans}
                         onSelectOrgan={setActiveOrgan}
@@ -1117,172 +1154,32 @@ export default function MediLogApp() {
                         }}
                       />
                     </div>
+                  </section>
 
-                    <div className="lg:col-span-6 flex flex-col gap-3.5">
-                      <div className="bg-white rounded-3xl border border-[#E2E8F0] card-shadow p-4 sm:p-5">
-                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                          <div>
-                            <h2 className="font-display font-bold text-base text-[#0F172A] tracking-tight">
-                              {activeOrgan ? ORGAN_META[activeOrgan].label : "All Systems"} ·{" "}
-                              {filteredReports.length} Report
-                              {filteredReports.length === 1 ? "" : "s"}
-                            </h2>
-                            <p className="text-xs text-[#64748B] mt-0.5">
-                              Select any 3D organ or timeline date to focus records
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            {activeDate && (
-                              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F0FDFA] border border-[#CCFBF1] text-[#0F766E] text-xs font-medium">
-                                <span className="font-mono text-[11px]">
-                                  {formatDate(activeDate)}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveDate(null)}
-                                  className="hover:text-[#0B4F4A] font-bold ml-0.5"
-                                >
-                                  ×
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setActiveCategory("all")}
-                            className={`px-3 py-1.5 rounded-xl text-xs transition ${
-                              activeCategory === "all"
-                                ? "font-semibold bg-[#0F766E] text-white"
-                                : "font-medium bg-[#F8FAFC] text-[#475569] border border-[#E2E8F0] hover:bg-slate-100"
-                            }`}
-                          >
-                            All
-                          </button>
-                          {(Object.keys(CATEGORY_META) as ReportCategory[]).map((cat) => (
-                            <button
-                              key={cat}
-                              type="button"
-                              onClick={() => setActiveCategory(cat)}
-                              className={`px-3 py-1.5 rounded-xl text-xs transition flex items-center gap-1.5 ${
-                                activeCategory === cat
-                                  ? "font-semibold bg-[#0F766E] text-white"
-                                  : "font-medium bg-[#F8FAFC] text-[#475569] border border-[#E2E8F0] hover:bg-slate-100"
-                              }`}
-                            >
-                              <span
-                                className="w-2 h-2 rounded-full"
-                                style={{ backgroundColor: CATEGORY_META[cat].color }}
-                              />
-                              {cat === "lab"
-                                ? "Lab"
-                                : cat === "rx"
-                                  ? "Prescription"
-                                  : cat === "imaging"
-                                    ? "Imaging"
-                                    : "Other"}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="space-y-2.5 max-h-[415px] overflow-y-auto pr-1">
-                        {filteredReports.length === 0 ? (
-                          <div className="bg-white rounded-2xl border border-dashed border-[#CBD5E1] p-8 text-center">
-                            <p className="text-sm font-semibold text-[#0F172A]">
-                              No matching clinical records
-                            </p>
-                            <p className="text-xs text-[#64748B] mt-1">
-                              Clear your organ, category, or timeline date filter.
-                            </p>
-                            <button
-                              type="button"
-                              onClick={resetAtlasFilters}
-                              className="mt-3 px-3.5 py-1.5 rounded-xl bg-[#F0FDFA] text-[#0F766E] text-xs font-semibold"
-                            >
-                              Reset Filters
-                            </button>
-                          </div>
-                        ) : (
-                          filteredReports.map((r) => {
-                            const cat = CATEGORY_META[r.category];
-                            return (
-                              <article
-                                key={r.id}
-                                onClick={() => setSelected(r.document)}
-                                className="group relative bg-white rounded-2xl border border-[#E2E8F0] hover:border-[#0F766E]/55 card-shadow p-4 pl-5 cursor-pointer transition-all overflow-hidden"
-                              >
-                                <div
-                                  className="absolute left-0 top-0 bottom-0 w-1"
-                                  style={{ backgroundColor: cat.color }}
-                                />
-                                <div className="flex items-start justify-between gap-2.5">
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-2">
-                                      <span
-                                        className={`w-2 h-2 rounded-full shrink-0 ${
-                                          r.status === "flagged"
-                                            ? "bg-[#D97706]"
-                                            : "bg-[#059669]"
-                                        }`}
-                                      />
-                                      <h3 className="font-display font-semibold text-sm text-[#0F172A] group-hover:text-[#0F766E] transition truncate">
-                                        {r.title}
-                                      </h3>
-                                    </div>
-                                    <p className="text-xs text-[#64748B] mt-0.5 truncate">
-                                      {r.hospital}
-                                    </p>
-                                  </div>
-                                  <span className="font-mono text-[11px] text-[#475569] bg-[#F8FAFC] border border-[#E2E8F0] px-2 py-0.5 rounded-md shrink-0">
-                                    {r.displayDate}
-                                  </span>
-                                </div>
-                                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                                  <span
-                                    className={`font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-lg border ${
-                                      r.status === "critical"
-                                        ? "bg-[#FEF2F2] text-[#DC2626] border-red-200"
-                                        : r.status === "flagged"
-                                          ? "bg-[#FFFBEB] text-[#D97706] border-amber-200"
-                                          : "bg-[#F8FAFC] text-[#0F172A] border-[#E2E8F0]"
-                                    }`}
-                                  >
-                                    {r.keyMetric}
-                                  </span>
-                                  <span className="text-[10px] font-semibold text-[#475569] bg-slate-100 px-2 py-0.5 rounded-full">
-                                    {ORGAN_META[r.organ].label}
-                                  </span>
-                                </div>
-                              </article>
-                            );
-                          })
-                        )}
-                      </div>
-                    </div>
+                  {/* RIGHT 7/12: AI Health Pulse + Improvement Facts + Visual Map-Pin Timeline */}
+                  <div className="col-span-7 min-w-0">
+                    <HomeCommandPanel
+                      memberId={activeMemberId}
+                      memberName={activeMemberName}
+                      allDocuments={memberDocuments}
+                      visibleDocuments={filteredReports.map((r) => r.document)}
+                      labResults={memberLabResults}
+                      medications={memberMedications}
+                      selectedOrgan={activeOrgan}
+                      selectedReportId={selected?.id ?? null}
+                      onSelectOrgan={(organ: string | null) => {
+                        if (!organ) {
+                          setActiveOrgan(null);
+                          return;
+                        }
+                        if ((ORGAN_KEYS as string[]).includes(organ)) {
+                          setActiveOrgan(organ as OrganKey);
+                        }
+                      }}
+                      onSelectReport={(doc: Document) => setSelected(doc)}
+                      onOpenReport={(doc: Document) => setSelected(doc)}
+                    />
                   </div>
-
-                  <AtlasTimeline
-                    reports={reports.map((r) => ({
-                      ...r,
-                      memberId: r.document.memberId ?? null,
-                    }))}
-                    activeMemberId={activeMemberId}
-                    selectedDate={activeDate}
-                    selectedReportId={selected?.id ?? null}
-                    onSelectDate={(date) => {
-                      setActiveDate(date);
-                      if (!date) return;
-                      const match = reports.find((r) => r.date === date);
-                      if (match) setActiveOrgan(match.organ);
-                    }}
-                    onSelectReport={(report) => {
-                      const doc = (report as { document?: Document } | null)?.document;
-                      if (doc) setSelected(doc);
-                    }}
-                  />
                 </section>
               )}
 
