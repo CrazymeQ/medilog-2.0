@@ -20,9 +20,10 @@ export async function POST(request: Request): Promise<NextResponse> {
     return jsonError(400, "Invalid JSON body.");
   }
 
-  const identifier =
-    typeof body.identifier === "string" ? body.identifier.trim() : "";
-  const password = typeof body.password === "string" ? body.password : "";
+  const identifier = String(
+    body.identifier || body.email || body.username || body.userId || '',
+  ).trim();
+  const password = String(body.password || '');
 
   if (!identifier || !password) {
     return jsonError(400, "Email / User ID and password are required.");
