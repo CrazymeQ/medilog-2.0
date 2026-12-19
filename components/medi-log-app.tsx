@@ -1034,67 +1034,8 @@ export default function MediLogApp() {
 
       {/* ===================== BODY ===================== */}
       <div className="flex-1 flex min-h-[calc(100vh-60px)]">
-        {/* LEFT RAIL */}
-        <aside className="hidden lg:flex flex-col w-[220px] shrink-0 bg-white border-r border-[#E2E8F0] p-3.5 justify-between sticky top-[60px] h-[calc(100vh-60px)]">
-          <nav className="space-y-1">
-            <p className="px-3 pt-2 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-[#94A3B8]">
-              Clinical Vault
-            </p>
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setView(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] transition ${
-                  view === item.id
-                    ? "font-semibold bg-[#F0FDFA] text-[#0F766E]"
-                    : "font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  {item.icon}
-                  {item.label}
-                </span>
-                {item.id === "review" && draft && (
-                  <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#FFFBEB] text-[#D97706] border border-amber-200">
-                    1
-                  </span>
-                )}
-                {item.id === "atlas" && view === item.id && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E]" />
-                )}
-              </button>
-            ))}
-          </nav>
-
-          <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0]">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[11px] font-semibold text-[#0F172A]">Telegram Sync</span>
-              <span className="w-2 h-2 rounded-full bg-[#059669]" />
-            </div>
-            <p className="text-[11px] text-[#64748B] leading-snug">
-              Forward PDFs to{" "}
-              <span className="font-mono text-[#0F766E]">@MediLogBot</span> for instant OCR.
-            </p>
-            <p className="mt-2 text-[10px] font-mono text-[#94A3B8]">
-              {dataSource === "supabase" ? "Supabase · live" : "Seeded demo data"}
-            </p>
-          </div>
-        </aside>
-
         {/* MAIN */}
         <main className="flex-1 flex flex-col min-w-0 pb-24 lg:pb-8">
-          {/* Disclaimer strip */}
-          <div className="bg-[#F8FAFC] border-b border-[#E2E8F0] px-4 lg:px-6 py-2 flex items-center gap-2.5 text-[11px] text-[#64748B]">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
-            <p className="truncate sm:whitespace-normal">
-              <span className="font-semibold text-[#475569]">
-                Reference only — not medical advice.
-              </span>{" "}
-              Verify AI-extracted values &amp; dosages with a qualified doctor.
-            </p>
-          </div>
-
           {(loadError || extractError) && (
             <div className="mx-4 lg:mx-6 mt-4 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
               <p className="flex-1 text-sm text-red-700">{loadError ?? extractError}</p>
