@@ -8,6 +8,7 @@ export interface ShareLink {
   created_via: string;
   revoked: boolean;
   created_at: string;
+  selected_document_ids?: string[] | null;
 }
 
 // Validity options offered on web + Telegram (minutes).
@@ -30,6 +31,7 @@ export async function createShareLink(input: {
   userId: string;
   expiresInMinutes: number;
   createdVia: string;
+  selectedDocumentIds?: string[] | null;
 }): Promise<ShareLink> {
   const supabase = getSupabase();
   if (!supabase) {
@@ -42,17 +44,61 @@ export async function createShareLink(input: {
     Date.now() + input.expiresInMinutes * 60_000,
   ).toISOString();
 
-  const { data, error } = await supabase
-    .from("share_links")
-    .insert({
-      token,
-      user_id: input.userId,
-      expires_at: expiresAt,
-      created_via: input.createdVia,
-      revoked: false,
-    })
-    .select()
-    .single();
+  const baseRow = {
+    token,
+    user_id: input.userId,
+    expires_at: expiresAt,
+    created_via: input.createdVia,
+    revoked: false,
+  };
+
+  const hasSelection =
+    Array.isArray(input.selectedDocumentIds) &&
+    input.selectedDocumentIds.length > 0;
+
+  let data: unknown = null;
+  let error: { message?: string; code?: string } | null = null;
+
+  if (hasSelection) {
+    // Persist the selective share scope; if the column has not been added yet
+    // (migration 006), retry without it so sharing keeps working.
+    const withSelection = await supabase
+      .from("share_links")
+      .insert({
+        ...baseRow,
+        selected_document_ids: input.selectedDocumentIds,
+      })
+      .select()
+      .single();
+    if (!withSelection.error) {
+      data = withSelection.data;
+    } else if (
+      String(withSelection.error.message || "").includes(
+        "selected_document_ids",
+      )
+    ) {
+      console.warn(
+        "[MediLog] share_links.selected_document_ids column missing — apply supabase/migrations/006_phase8_share_selected_documents.sql",
+      );
+      const fallback = await supabase
+        .from("share_links")
+        .insert(baseRow)
+        .select()
+        .single();
+      data = fallback.data;
+      error = fallback.error;
+    } else {
+      error = withSelection.error;
+    }
+  } else {
+    const inserted = await supabase
+      .from("share_links")
+      .insert(baseRow)
+      .select()
+      .single();
+    data = inserted.data;
+    error = inserted.error;
+  }
 
   if (error || !data) {
     throw new Error(error?.message ?? "Failed to create share link.");

@@ -15,6 +15,11 @@ interface SharedReportViewProps {
   };
   documents: any[];
   expired?: boolean;
+  scope?: {
+    type: 'snapshot' | 'full';
+    sharedCount?: number;
+    totalCount: number;
+  };
 }
 
 export function SharedReportView({
@@ -22,6 +27,7 @@ export function SharedReportView({
   patientMeta,
   documents,
   expired = false,
+  scope,
 }: SharedReportViewProps) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<'All' | 'Lab Reports' | 'Prescriptions' | 'Other'>('All');
@@ -126,6 +132,13 @@ export function SharedReportView({
           </div>
           <div className="flex items-center gap-3">
             <span className="hidden sm:inline text-xs text-slate-500">Read-only clinical snapshot</span>
+            {scope && (
+              <span className="hidden md:inline-flex px-2.5 py-1 rounded-full bg-[#F6F8F9] border border-slate-200 text-[11px] font-semibold text-[#0B4F4A] tabular">
+                {scope.type === 'snapshot'
+                  ? `Shared Snapshot · ${scope.sharedCount ?? documents.length} of ${scope.totalCount} reports`
+                  : `Full History · ${scope.totalCount} reports`}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => window.print()}

@@ -23,6 +23,15 @@ export default function LoginPage() {
   async function handlePersonalLogin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const ident = email.trim();
+    if (!ident || (!ident.includes('@') && !/^ML-/i.test(ident))) {
+      setError('Enter a valid email address or User ID (e.g. ML-XXXXXXXX).');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch('/api/auth/login', {
@@ -49,6 +58,14 @@ export default function LoginPage() {
     setError(null);
     if (!familyCode.trim()) {
       setError('Please enter your Family ID (e.g. MED-4829).');
+      return;
+    }
+    if (!/^MED-[A-Z0-9]{4}$/.test(familyCode.trim().toUpperCase())) {
+      setError('Family ID must look like MED-4829.');
+      return;
+    }
+    if (pin && !/^\d{4}$/.test(pin)) {
+      setError('PIN must be exactly 4 digits.');
       return;
     }
     setLoading(true);
@@ -164,7 +181,7 @@ export default function LoginPage() {
             </div>
 
             {error && (
-              <div className="mb-5 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+              <div className="mb-5 px-4 py-3 rounded-xl bg-red-50/60 border border-red-500 ring-2 ring-red-500/20 text-xs font-medium text-red-700">
                 {error}
               </div>
             )}
@@ -281,7 +298,7 @@ export default function LoginPage() {
                 href="/signup"
                 className="w-full h-11 rounded-xl border-2 border-[#0F766E]/25 bg-teal-50/40 hover:bg-teal-50 hover:border-[#0F766E] text-[#0F766E] font-semibold text-sm flex items-center justify-center gap-2 transition"
               >
-                Create a new family vault
+                Create Account
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
                 </svg>

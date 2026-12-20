@@ -58,7 +58,7 @@ import type {
 import Anatomy3D from "./anatomy-3d";
 import AtlasTimeline from "./atlas-timeline";
 import ReviewForm from "./review-form";
-import ShareModal from "./share-modal";
+import ShareModal, { type ShareReportDoc } from "./share-modal";
 import ManualMedModal from "./manual-med-modal";
 import LabTrendChart from "./lab-trend-chart";
 import VerificationBadge from "./verification-badge";
@@ -66,6 +66,7 @@ import { AskVaultBar } from "./ask-vault-bar";
 import { MediLogMobile } from "./medi-log-mobile";
 import { HealthInsightsPanel } from "./health-insights-panel";
 import HomeCommandPanel from "./home-command-panel";
+import { FamilyModal } from "./family-modal";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 
 type ViewId = "atlas" | "review" | "today" | "vitals" | "privacy";
@@ -123,8 +124,6 @@ interface FamilyMember {
   created_at: string;
   has_pin: boolean;
 }
-
-const RELATION_OPTIONS = ["Self", "Parent", "Spouse", "Sibling", "Child"] as const;
 
 // Read a document's member id from either camelCase (mapped) or snake_case fields.
 function docMemberId(doc: Document): string | null {
@@ -187,12 +186,7 @@ export default function MediLogApp() {
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
   const [showAddMember, setShowAddMember] = useState(false);
-  const [addName, setAddName] = useState("");
-  const [addRelation, setAddRelation] = useState<string>("Parent");
-  const [addDob, setAddDob] = useState("");
-  const [addPin, setAddPin] = useState("");
-  const [addError, setAddError] = useState<string | null>(null);
-  const [addBusy, setAddBusy] = useState(false);
+  const [familyCode, setFamilyCode] = useState<string | null>(null);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastId = useRef(0);
@@ -223,9 +217,13 @@ export default function MediLogApp() {
     try {
       const res = await fetch("/api/family");
       if (!res.ok) return [];
-      const data = (await res.json()) as { members?: FamilyMember[] };
+      const data = (await res.json()) as {
+        members?: FamilyMember[];
+        familyCode?: string | null;
+      };
       const list = data.members ?? [];
       setMembers(list);
+      if (data.familyCode !== undefined) setFamilyCode(data.familyCode);
       if (list.length > 0) {
         setActiveMemberId((prev) => {
           if (prev && list.some((m) => m.id === prev)) return prev;
@@ -654,59 +652,16 @@ export default function MediLogApp() {
   }
 
   function openAddMember() {
-    setAddName("");
-    setAddRelation("Parent");
-    setAddDob("");
-    setAddPin("");
-    setAddError(null);
     setShowAddMember(true);
   }
 
-  async function handleAddMember(e: React.FormEvent) {
-    e.preventDefault();
-    const name = addName.trim();
-    if (!name) {
-      setAddError("Name is required.");
-      return;
-    }
-    if (addPin && !/^\d{4}$/.test(addPin)) {
-      setAddError("PIN must be exactly 4 digits.");
-      return;
-    }
-    setAddBusy(true);
-    setAddError(null);
-    try {
-      const res = await fetch("/api/family", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          name,
-          relation: addRelation,
-          ...(addDob ? { dob: addDob } : {}),
-          ...(addPin ? { pin: addPin } : {}),
-        }),
-      });
-      const json = (await res.json().catch(() => null)) as
-        | (FamilyMember & { error?: string })
-        | null;
-      if (!res.ok || !json || !json.id) {
-        setAddError(json?.error || "Could not add family member.");
-        return;
-      }
-      setShowAddMember(false);
-      await fetchFamily();
-      setUnlockedMemberIds((prev) => (prev.includes(json.id) ? prev : [...prev, json.id]));
-      setActiveMemberId(json.id);
-      setSelected(null);
-      setActiveOrgan(null);
-      setActiveDate(null);
-      setActiveCategory("all");
-      pushToast(`Added ${json.name} and switched profile`, "success");
-    } catch {
-      setAddError("Something went wrong. Please try again.");
-    } finally {
-      setAddBusy(false);
-    }
+  function handleFamilyMemberAdded(memberId: string) {
+    setUnlockedMemberIds((prev) => (prev.includes(memberId) ? prev : [...prev, memberId]));
+    setActiveMemberId(memberId);
+    setSelected(null);
+    setActiveOrgan(null);
+    setActiveDate(null);
+    setActiveCategory("all");
   }
 
   function handleSelectDate(date: string | null, organ: OrganKey | null) {
@@ -2153,6 +2108,8 @@ export default function MediLogApp() {
         <ShareModal
           userId={currentUser?.user_id}
           patientId={currentUser ? undefined : patient?.id}
+          memberId={currentUser ? activeMemberId : null}
+          documents={memberDocuments as unknown as ShareReportDoc[]}
           onClose={() => setShowShare(false)}
         />
       )}
@@ -2322,116 +2279,15 @@ export default function MediLogApp() {
         </div>
       )}
 
-      {/* ===================== ADD FAMILY MEMBER MODAL ===================== */}
+      {/* ===================== FAMILY MODAL (PROFILE KEYS) ===================== */}
       {showAddMember && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowAddMember(false);
-          }}
-        >
-          <form
-            onSubmit={handleAddMember}
-            className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-6 card-shadow border border-[#E2E8F0] fade-in max-h-[90dvh] overflow-y-auto pb-safe"
-          >
-            <div className="flex items-start justify-between gap-3 mb-4">
-              <div>
-                <h4 className="font-display font-bold text-lg text-[#0F172A]">
-                  Add Family Member
-                </h4>
-                <p className="text-xs text-[#64748B] mt-0.5">
-                  Give each family member their own health vault.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAddMember(false)}
-                className="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-[#64748B]"
-                aria-label="Close"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider mb-1.5">
-                  Name *
-                </label>
-                <input
-                  autoFocus
-                  value={addName}
-                  onChange={(e) => setAddName(e.target.value)}
-                  placeholder="e.g. Papa"
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider mb-1.5">
-                  Relation
-                </label>
-                <select
-                  value={addRelation}
-                  onChange={(e) => setAddRelation(e.target.value)}
-                  className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
-                >
-                  {RELATION_OPTIONS.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider mb-1.5">
-                  Date of Birth (optional)
-                </label>
-                <input
-                  type="date"
-                  value={addDob}
-                  onChange={(e) => setAddDob(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider mb-1.5">
-                  4-digit PIN (optional)
-                </label>
-                <input
-                  maxLength={4}
-                  inputMode="numeric"
-                  type="password"
-                  value={addPin}
-                  onChange={(e) => setAddPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                  placeholder="Leave blank for no lock"
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] font-mono text-base tracking-[0.4em] text-[#0F172A] focus:outline-none focus:border-[#0F766E]"
-                />
-              </div>
-              {addError && (
-                <p className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
-                  {addError}
-                </p>
-              )}
-            </div>
-
-            <div className="flex gap-2.5 mt-5">
-              <button
-                type="button"
-                onClick={() => setShowAddMember(false)}
-                className="flex-1 h-10 rounded-xl bg-slate-100 text-[#475569] text-xs font-semibold"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={addBusy || !addName.trim()}
-                className="flex-1 h-10 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-semibold disabled:opacity-50"
-              >
-                {addBusy ? "Adding…" : "Add Member"}
-              </button>
-            </div>
-          </form>
-        </div>
+        <FamilyModal
+          familyCode={familyCode}
+          onClose={() => setShowAddMember(false)}
+          onChanged={async () => { await fetchFamily(); }}
+          onMemberAdded={handleFamilyMemberAdded}
+          onToast={(msg, kind) => pushToast(msg, kind ?? "success")}
+        />
       )}
 
       {/* ===================== TOASTS ===================== */}

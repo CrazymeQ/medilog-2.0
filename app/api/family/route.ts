@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { hashPassword, readSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { getSupabase } from "@/lib/data";
+import { resolveFamilyContext } from "@/lib/family-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,6 +70,28 @@ export async function GET(): Promise<NextResponse> {
   }
 
   let members = (data ?? []) as FamilyMemberRow[];
+
+  // Respect self_only access scope: a member who claimed a Profile Key with
+  // "Own Profile Only" sees only the profile linked to their login.
+  const ctx = await resolveFamilyContext(userId);
+  const familyCode = ctx?.familyCode ?? null;
+  const accessScope = ctx?.accessScope ?? "family_member";
+
+  if (accessScope === "self_only" && ctx?.linkedMemberId) {
+    const { data: linked } = await supabase
+      .from("family_members")
+      .select("*")
+      .eq("id", ctx.linkedMemberId)
+      .maybeSingle();
+    if (linked) {
+      return NextResponse.json({
+        members: [toPublicMember(linked as FamilyMemberRow)],
+        familyCode,
+        accessScope,
+        selfOnly: true,
+      });
+    }
+  }
 
   // First run: create a default "Self" profile and adopt existing records.
   if (members.length === 0) {
@@ -144,7 +167,11 @@ export async function GET(): Promise<NextResponse> {
     }
   }
 
-  return NextResponse.json({ members: members.map(toPublicMember) });
+  return NextResponse.json({
+    members: members.map(toPublicMember),
+    familyCode,
+    accessScope,
+  });
 }
 
 // POST /api/family — create a new family profile.
@@ -213,18 +240,43 @@ export async function POST(request: Request): Promise<NextResponse> {
     pinHash = hashPassword(pin);
   }
 
-  const { data, error } = await supabase
+  const bloodGroup =
+    typeof body.bloodGroup === "string" && body.bloodGroup.trim()
+      ? body.bloodGroup.trim()
+      : null;
+
+  const baseRow = {
+    user_id: userId,
+    name,
+    relation,
+    dob,
+    pin_hash: pinHash,
+    is_default: false,
+  };
+
+  // Persist optional clinical baseline fields; retry without them if the
+  // deployed family_members table does not have those columns yet.
+  const payload: Record<string, unknown> = bloodGroup
+    ? { ...baseRow, blood_group: bloodGroup }
+    : baseRow;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const client = supabase as any;
+  let inserted = await client
     .from("family_members")
-    .insert({
-      user_id: userId,
-      name,
-      relation,
-      dob,
-      pin_hash: pinHash,
-      is_default: false,
-    })
+    .insert(payload)
     .select("*")
     .single();
+  if (inserted.error && bloodGroup) {
+    inserted = await client
+      .from("family_members")
+      .insert(baseRow)
+      .select("*")
+      .single();
+  }
+  const { data, error } = inserted as {
+    data: FamilyMemberRow | null;
+    error: { message?: string } | null;
+  };
 
   if (error || !data) {
     console.error("[MediLog] family_members insert failed:", error);
