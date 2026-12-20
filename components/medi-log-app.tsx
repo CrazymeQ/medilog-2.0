@@ -1062,9 +1062,9 @@ export default function MediLogApp() {
             <>
               {/* ===================== VIEW: ATLAS ===================== */}
               {view === "atlas" && (
-                <section className="fade-in w-full max-w-[1440px] mx-auto px-6 py-5 grid grid-cols-12 gap-5 items-start">
-                  {/* LEFT COLUMN (5/12, Sticky Full-Height): 3D ANATOMY ATLAS */}
-                  <section className="col-span-5 sticky top-[84px] h-[calc(100vh-108px)] min-h-[680px] bg-white rounded-3xl border border-slate-200/80 shadow-sm flex flex-col overflow-hidden relative">
+                <section className="fade-in w-full max-w-[1440px] mx-auto px-6 py-5 grid grid-cols-12 gap-5 items-stretch">
+                  {/* LEFT COLUMN (5/12): 3D ANATOMY ATLAS — height matches right column / timeline bottom */}
+                  <section className="col-span-5 self-stretch min-h-0 bg-white rounded-3xl border border-slate-200/80 shadow-sm flex flex-col overflow-hidden relative">
                     <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-2 shrink-0">
                       <div className="flex items-center gap-2 min-w-0">
                         <h2 className="font-display font-bold text-sm text-slate-900">3D Anatomy Atlas</h2>
@@ -1098,7 +1098,7 @@ export default function MediLogApp() {
                   </section>
 
                   {/* RIGHT 7/12: AI Health Pulse + Improvement Facts + Visual Map-Pin Timeline */}
-                  <div className="col-span-7 min-w-0">
+                  <div className="col-span-7 min-w-0 self-start">
                     <HomeCommandPanel
                       memberId={activeMemberId}
                       memberName={activeMemberName}
